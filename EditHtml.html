@@ -1,0 +1,1215 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конвертер HTML-статей</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 16px;
+    font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #f2f4f7; color: #16202b;
+  }
+  @media (prefers-color-scheme: dark) {
+    body { background: #14181d; color: #e6ebf1; }
+    .panel, .card { background: #1c2229 !important; border-color: #2b343d !important; }
+    .dropzone { border-color: #3a4652 !important; background: #1a2027 !important; }
+    textarea { background: #12171c !important; color: #e6ebf1 !important; border-color: #2b343d !important; }
+    .help { color: #9aa7b4 !important; }
+  }
+  .app { max-width: 880px; margin: 0 auto; }
+  .app > h1 { font-size: 24px; margin: 0 0 16px; }
+  .panel {
+    background: #fff; border: 1px solid #dbe1e8; border-radius: 14px;
+    padding: 18px; display: flex; flex-direction: column; gap: 16px;
+  }
+  .dropzone {
+    border: 2px dashed #b8c4d2; border-radius: 12px; background: #fafbfd;
+    padding: 26px 16px; text-align: center; cursor: pointer;
+    transition: background .15s, border-color .15s;
+  }
+  .dropzone p { margin: 0 0 12px; font-size: 15px; color: #5a6a7a; }
+  .dropzone.drag, body.dragging .dropzone { border-color: #2f7cf6; background: #eaf2ff; }
+  body.dragging { outline: 4px dashed #2f7cf6; outline-offset: -8px; }
+  .btn {
+    display: inline-block; padding: 9px 16px; border-radius: 9px; border: 1px solid #2f7cf6;
+    background: #2f7cf6; color: #fff; font: inherit; font-size: 15px; cursor: pointer;
+    text-decoration: none; line-height: 1.2;
+  }
+  .btn:hover { filter: brightness(1.06); }
+  .btn.secondary { background: transparent; color: #2f7cf6; }
+  details > summary {
+    cursor: pointer; font-weight: 600; padding: 6px 0; list-style: none;
+  }
+  details > summary::-webkit-details-marker { display: none; }
+  details > summary::before { content: "▸ "; }
+  details[open] > summary::before { content: "▾ "; }
+  textarea {
+    width: 100%; min-height: 170px; margin-top: 10px; padding: 10px;
+    font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace;
+    border: 1px solid #cfd8e3; border-radius: 9px; resize: vertical; background: #fff; color: #16202b;
+  }
+  .manual-actions { margin-top: 10px; }
+  .setting-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 6px 0; cursor: pointer; font-size: 15px;
+  }
+  .setting-row input { margin: 0; accent-color: #2f7cf6; }
+  .results { display: flex; flex-direction: column; gap: 10px; }
+  .card {
+    background: #fff; border: 1px solid #dbe1e8; border-radius: 11px;
+    padding: 12px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .card .name { font-weight: 600; word-break: break-all; flex: 1 1 220px; }
+  .card .size { color: #6b7b8c; font-size: 14px; white-space: nowrap; }
+  .card.error { border-color: #e8b4b4; background: #fff5f5; }
+  .card.error .name { color: #b3261e; }
+  .card.error .size { color: #b3261e; }
+  .help { font-size: 14px; color: #5a6a7a; line-height: 1.5; margin-top: 10px; }
+  .help p { margin: 0 0 8px; }
+  .help p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+<main class="app">
+  <h1>Конвертер HTML-статей</h1>
+
+  <section class="panel">
+
+    <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Загрузить HTML-файлы">
+      <p>Перетащите сюда файлы <b>.html</b> / <b>.htm</b> — можно несколько</p>
+      <button type="button" class="btn" id="pickBtn">Выбрать файлы</button>
+      <input type="file" id="fileInput" accept=".html,.htm,text/html" multiple hidden>
+    </div>
+
+    <details>
+      <summary>Настройки отображения</summary>
+      <label class="setting-row">
+        <input type="checkbox" id="optJustify">
+        <span>Выравнивание по ширине</span>
+      </label>
+    </details>
+
+    <details class="manual">
+      <summary>Вставить HTML вручную</summary>
+      <textarea id="manualInput" placeholder="Вставьте полный HTML-документ или фрагмент…" spellcheck="false"></textarea>
+      <div class="manual-actions">
+        <button type="button" class="btn" id="manualBtn">Обработать</button>
+      </div>
+    </details>
+
+    <div id="results" class="results"></div>
+
+    <details>
+      <summary>О программе</summary>
+      <div class="help">
+        <p>Программа извлекает из каждого HTML-документа только статью: заголовок и тело основного
+          контента. Шапка и подвал сайта, навигация, рекламные и служебные блоки, стили и скрипты
+          исходника в результат не попадают.</p>
+        <p>К содержимому применяется фиксированный набор типографских правил: крупный шрифт
+          (базовый размер 48px) и автоматические переносы слов. Изображения, таблицы, формулы MathML
+          и SVG-схемы сохраняются и подгоняются по ширине статьи.</p>
+        <p>Каждый результат скачивается отдельным файлом с именем
+          <code>&lt;исходное имя&gt;.ru.html</code>. Просмотр внутри программы не предусмотрен —
+          откройте скачанный файл в браузере.</p>
+      </div>
+    </details>
+
+  </section>
+</main>
+
+<script>
+(function () {
+  'use strict';
+
+  /* Настройка отображения: выравнивание по ширине (влияет на итоговый HTML) */
+  var justifyOn = false;
+
+  /* ======================================================================
+   *  КОНСТАНТЫ И БЕЛЫЕ СПИСКИ
+   * ==================================================================== */
+
+  var SVG_NS   = 'http://www.w3.org/2000/svg';
+  var XLINK_NS = 'http://www.w3.org/1999/xlink';
+  var MATH_NS  = 'http://www.w3.org/1998/Math/MathML';
+
+  /* --- HTML: белый список тегов (5.3.1) --- */
+  var HTML_TAGS = new Set([
+    'p','div','section','article','aside','blockquote','figure','figcaption','hr','br',
+    'ul','ol','li','dl','dt','dd','table','thead','tbody','tfoot','tr','th','td','caption',
+    'pre','details','summary',
+    'h1','h2','h3','h4','h5','h6',
+    'a','strong','b','em','i','u','s','big','del','ins','mark','small','sub','sup',
+    'code','kbd','samp','var','abbr','cite','q','time',
+    'img','picture','source','video','audio',
+    'svg','math'
+  ]);
+
+  /* --- Удаляемые вместе с содержимым (5.3.0) ---
+     'source' вынесен в отдельную проверку (может быть разрешён внутри media). */
+  var DELETE_TAGS = new Set([
+    'script','style','link','meta','base','noscript','template','iframe','object','embed','applet',
+    'form','input','button','select','option','optgroup','textarea','fieldset','legend','label',
+    'nav','header','footer','menu','dialog','canvas','map','area','track','param','source','wbr'
+  ]);
+
+  /* --- HTML: белый список атрибутов (5.3.2) --- */
+  var ATTRS = {
+    a: ['href','title'],                 /* name — через механизм якорей 5.3.6 */
+    img: ['src','alt','title','width','height'],
+    source: ['src','srcset','type','media'],
+    video: ['src','controls','poster','loop','muted','playsinline'],
+    audio: ['src','controls','poster','loop','muted','playsinline'],
+    td: ['colspan','rowspan','scope'],
+    th: ['colspan','rowspan','scope'],
+    ol: ['start','reversed','type'],
+    details: ['open'],
+    time: ['datetime'],
+    abbr: ['title'],
+    blockquote: ['cite','datetime'],
+    q: ['cite','datetime'],
+    del: ['cite','datetime'],
+    ins: ['cite','datetime'],
+    pre: []
+  };
+
+  /* --- SVG (5.3.3) --- */
+  var SVG_TAG_LIST = [
+    'g','defs','symbol','use','title','desc','path','rect','circle','ellipse','line','polyline',
+    'polygon','text','tspan','textPath','image','marker','pattern','clipPath','mask',
+    'linearGradient','radialGradient','stop','filter','feGaussianBlur','feOffset','feBlend',
+    'feColorMatrix','feMerge','feMergeNode','feFlood','feComposite','feTurbulence'
+  ];
+  var SVG_TAG_MAP = new Map();
+  SVG_TAG_LIST.forEach(function (t) { SVG_TAG_MAP.set(t.toLowerCase(), t); });
+
+  /* foreignObject теперь НЕ удаляется: обрабатывается отдельной ветвью. */
+  var SVG_DELETE = new Set([
+    'script','handler','set','animate','animatemotion','animatetransform','discard'
+  ]);
+
+  /* Белый список SVG-атрибутов. Значения презентационных атрибутов
+     проходят через sanitizeSvgAttr(); геометрия копируется как есть. */
+  var SVG_ATTR_LIST = [
+    'd','x','y','x1','y1','x2','y2','cx','cy','r','rx','ry','width','height','points','transform',
+    'viewBox','preserveAspectRatio','fill','fill-opacity','fill-rule','stroke','stroke-width',
+    'stroke-linecap','stroke-linejoin','stroke-dasharray','stroke-dashoffset','stroke-opacity',
+    'opacity','color','stop-color','stop-opacity','offset','gradientUnits','gradientTransform',
+    'patternUnits','clip-path','clip-rule','mask','filter','font-family','font-size','font-weight',
+    'text-anchor','dominant-baseline','dx','dy',
+    'marker','marker-start','marker-mid','marker-end'
+  ];
+  var SVG_ATTRS = new Map();
+  SVG_ATTR_LIST.forEach(function (a) { SVG_ATTRS.set(a.toLowerCase(), a); });
+
+  /* --- MathML (5.3.4) --- */
+  var MATH_TAGS = new Set([
+    'mrow','mi','mn','mo','mtext','mspace','ms','mfrac','msqrt','mroot','msub','msup','msubsup',
+    'munder','mover','munderover','mmultiscripts','mprescripts','mtable','mtr','mtd','mlabeledtr',
+    'mfenced','menclose','mstyle','mphantom','mpadded','merror','semantics','annotation',
+    'annotation-xml','none'
+  ]);
+
+  var MATH_TABLE_ATTRS = [
+    'columnalign','rowalign','columnlines','rowlines','columnspacing','rowspacing',
+    'columnwidth','frame','framespacing','equalrows','equalcolumns','displaystyle'
+  ];
+
+  var MATH_ATTRS = {
+    math: ['xmlns','display','mathvariant','mathsize','mathcolor','mathbackground'],
+    mo: ['fence','separator','stretchy','form','lspace','rspace','largeop','movablelimits',
+         'symmetric','minsize','maxsize'],
+    mtable: MATH_TABLE_ATTRS,
+    mtr: MATH_TABLE_ATTRS,
+    mtd: MATH_TABLE_ATTRS,
+    mspace: ['width','height','depth','linebreak'],
+    mfrac: ['linethickness','bevelled']
+  };
+
+  var ANNOTATION_XML_ALLOWED = [
+    'MathML-Content',
+    'application/mathml-content+xml',
+    'application/xhtml+xml',
+    'text/html'
+  ];
+  var ANNOTATION_XML_MATHML = ['MathML-Content', 'application/mathml-content+xml'];
+
+  /* ======================================================================
+   *  ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+   * ==================================================================== */
+
+  function normalizeText(s) {
+    return String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"]/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+    });
+  }
+
+  /* 5.3.2 — проверка URL */
+  function isSafeUrl(raw) {
+    if (typeof raw !== 'string') return false;
+    var v = raw.trim();
+    if (!v) return false;
+    if (v.charAt(0) === '#') return true;          /* якорь */
+    if (v.slice(0, 2) === '//') return true;        /* protocol-relative */
+    if (v.charAt(0) === '/') return true;           /* абсолютный путь */
+    var m = /^([a-zA-Z][a-zA-Z0-9+.\-]*):/.exec(v);
+    if (m) {
+      var scheme = m[1].toLowerCase();
+      return scheme === 'http' || scheme === 'https' || scheme === 'mailto' || scheme === 'tel';
+    }
+    return true; /* относительный URL */
+  }
+
+  function isWsChar(c) {
+    return c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
+  }
+
+  /* Разбор srcset на пары {url, desc} */
+  function parseSrcset(input) {
+    var out = [];
+    var i = 0, n = input.length;
+    while (i < n) {
+      while (i < n && (isWsChar(input.charAt(i)) || input.charAt(i) === ',')) i++;
+      if (i >= n) break;
+
+      var start = i;
+      var isData = input.substr(i, 5).toLowerCase() === 'data:';
+      while (i < n && !isWsChar(input.charAt(i)) && (isData || input.charAt(i) !== ',')) i++;
+      var url = input.slice(start, i);
+
+      if (i < n && input.charAt(i) === ',') {
+        i++;
+        if (url) out.push({ url: url, desc: '' });
+        continue;
+      }
+
+      var dStart = i;
+      while (i < n && input.charAt(i) !== ',') i++;
+      var desc = input.slice(dStart, i).trim().replace(/\s+/g, ' ');
+      if (i < n) i++;
+      if (url) out.push({ url: url, desc: desc });
+    }
+    return out;
+  }
+
+  /* 5.3.2 — фильтрация srcset */
+  function cleanSrcset(value) {
+    var parts = parseSrcset(value);
+    var res = [];
+    for (var i = 0; i < parts.length; i++) {
+      if (!isSafeUrl(parts[i].url)) continue;
+      res.push(parts[i].desc ? parts[i].url + ' ' + parts[i].desc : parts[i].url);
+    }
+    return res.join(', ');
+  }
+
+  /* ======================================================================
+   *  БЕЗОПАСНАЯ ПРОВЕРКА ПРЕЗЕНТАЦИОННЫХ АТРИБУТОВ SVG
+   * ==================================================================== */
+
+  var SVG_LENGTH_RE = /^-?\d+(?:\.\d+)?(?:px|em|rem|%|pt|pc|cm|mm|in|ex|ch|vw|vh|vmin|vmax)?$/i;
+
+  /* Краски: fill, stroke, color, stop-color.
+     Разрешаем ключевые слова (none, currentColor, named colors),
+     hex, rgb()/rgba()/hsl()/hsla() с числовыми аргументами и
+     внутренние ссылки url(#id). Внешние url, javascript:, expression
+     и прочее — отклоняются. Найденные id регистрируются в svgState.refs. */
+  function sanitizeSvgPaintValue(raw, svgState) {
+    if (typeof raw !== 'string') return null;
+    var v = raw.trim();
+    if (!v) return null;
+    var lower = v.toLowerCase();
+
+    if (/[\\<>{};]/.test(v)) return null;
+    if (lower.indexOf('/*') !== -1) return null;
+    if (lower.indexOf('javascript:') !== -1) return null;
+    if (lower.indexOf('vbscript:') !== -1) return null;
+    if (lower.indexOf('data:') !== -1) return null;
+    if (lower.indexOf('expression') !== -1) return null;
+    if (lower.indexOf('@import') !== -1) return null;
+    if (lower.indexOf('behavior') !== -1) return null;
+
+    var out = '';
+    var lastIndex = 0;
+    var urlRe = /url\s*\(\s*([^)]*?)\s*\)/gi;
+    var m;
+    while ((m = urlRe.exec(v)) !== null) {
+      out += v.slice(lastIndex, m.index);
+      var inner = m[1].replace(/^['"]|['"]$/g, '').trim();
+      if (!/^#[A-Za-z0-9_\-:.]+$/.test(inner)) return null;
+      var id = inner.slice(1);
+      if (svgState) svgState.refs.add(id);
+      out += 'url(#' + id + ')';
+      lastIndex = m.index + m[0].length;
+    }
+    out += v.slice(lastIndex);
+
+    var stripped = out.replace(/url\([^)]*\)/gi, '');
+    if (!/^[a-zA-Z0-9#.,%\s\-\/()]*$/.test(stripped)) return null;
+
+    var funcRe = /([a-zA-Z][a-zA-Z0-9\-]*)\s*\(/g;
+    var fn;
+    while ((fn = funcRe.exec(stripped)) !== null) {
+      var name = fn[1].toLowerCase();
+      if (['rgb', 'rgba', 'hsl', 'hsla'].indexOf(name) === -1) return null;
+    }
+    return out.trim();
+  }
+
+  /* Атрибуты-ссылки: clip-path, mask, filter, marker*.
+     Допускается 'none' / 'inherit' / 'initial' или один-два url(#id). */
+  function sanitizeSvgRefValue(raw, svgState) {
+    if (typeof raw !== 'string') return null;
+    var v = raw.trim();
+    if (!v) return null;
+    var lower = v.toLowerCase();
+    if (lower === 'none' || lower === 'inherit' || lower === 'initial') return lower;
+
+    var out = '';
+    var lastIndex = 0;
+    var found = 0;
+    var urlRe = /url\s*\(\s*['"]?#([A-Za-z0-9_\-:.]+)['"]?\s*\)/gi;
+    var m;
+    while ((m = urlRe.exec(v)) !== null) {
+      if (v.slice(lastIndex, m.index).replace(/\s+/g, '') !== '') return null;
+      out += (out ? ' ' : '') + 'url(#' + m[1] + ')';
+      if (svgState) svgState.refs.add(m[1]);
+      found++;
+      lastIndex = m.index + m[0].length;
+    }
+    if (found === 0) return null;
+    if (v.slice(lastIndex).replace(/\s+/g, '') !== '') return null;
+    return out;
+  }
+
+  /* Прозрачность: число в [0..1] либо проценты в [0%..100%]. */
+  function sanitizeSvgOpacity(raw) {
+    if (typeof raw !== 'string') return null;
+    var v = raw.trim();
+    var m = /^(\d+(?:\.\d+)?|\.\d+)(%?)$/.exec(v);
+    if (!m) return null;
+    var n = parseFloat(m[1]);
+    if (!isFinite(n) || n < 0) return null;
+    if (m[2] === '%') { if (n > 100) return null; }
+    else { if (n > 1) return null; }
+    return v;
+  }
+
+  /* Длина: число с необязательной единицей. */
+  function sanitizeSvgLength(raw) {
+    if (typeof raw !== 'string') return null;
+    var v = raw.trim();
+    if (!SVG_LENGTH_RE.test(v)) return null;
+    return v;
+  }
+
+  /* Ключевое слово из списка. */
+  function sanitizeSvgKeyword(raw, allowed) {
+    if (typeof raw !== 'string') return null;
+    var v = raw.trim().toLowerCase();
+    if (allowed.indexOf(v) === -1) return null;
+    return v;
+  }
+
+  /* stroke-dasharray: none или список длин через запятую/пробел. */
+  function sanitizeSvgDasharray(raw) {
+    if (typeof raw !== 'string') return null;
+    var v = raw.trim();
+    if (v.toLowerCase() === 'none') return v;
+    var parts = v.split(/[,\s]+/).filter(Boolean);
+    if (!parts.length) return null;
+    for (var i = 0; i < parts.length; i++) {
+      if (!SVG_LENGTH_RE.test(parts[i])) return null;
+    }
+    return parts.join(' ');
+  }
+
+  /* font-family: буквы, цифры, пробелы, дефисы, запятые, кавычки. */
+  function sanitizeSvgFontFamily(raw) {
+    if (typeof raw !== 'string') return null;
+    var v = raw.trim();
+    if (!v) return null;
+    if (!/^[a-zA-Z0-9\s\-,'"]+$/.test(v)) return null;
+    return v;
+  }
+
+  /* font-weight: normal|bold|bolder|lighter|inherit либо 100..900 кратное 100. */
+  function sanitizeSvgFontWeight(raw) {
+    if (typeof raw !== 'string') return null;
+    var v = raw.trim().toLowerCase();
+    if (['normal','bold','bolder','lighter','inherit'].indexOf(v) !== -1) return v;
+    if (/^\d{3}$/.test(v)) {
+      var n = parseInt(v, 10);
+      if (n >= 100 && n <= 900 && n % 100 === 0) return v;
+    }
+    return null;
+  }
+
+  /* Диспетчер: возвращает очищенное значение либо null. */
+  function sanitizeSvgAttr(name, value, svgState) {
+    switch (name) {
+      case 'fill':
+      case 'stroke':
+      case 'color':
+      case 'stop-color':
+        return sanitizeSvgPaintValue(value, svgState);
+      case 'fill-opacity':
+      case 'stroke-opacity':
+      case 'opacity':
+      case 'stop-opacity':
+        return sanitizeSvgOpacity(value);
+      case 'fill-rule':
+        return sanitizeSvgKeyword(value, ['nonzero','evenodd','inherit']);
+      case 'stroke-linecap':
+        return sanitizeSvgKeyword(value, ['butt','round','square','inherit']);
+      case 'stroke-linejoin':
+        return sanitizeSvgKeyword(value, ['miter','round','bevel','inherit']);
+      case 'text-anchor':
+        return sanitizeSvgKeyword(value, ['start','middle','end','inherit']);
+      case 'dominant-baseline':
+        return sanitizeSvgKeyword(value, [
+          'auto','middle','hanging','alphabetic','ideographic',
+          'text-top','text-bottom','central','mathematical','inherit'
+        ]);
+      case 'stroke-width':
+      case 'font-size':
+      case 'stroke-dashoffset':
+        return sanitizeSvgLength(value);
+      case 'stroke-dasharray':
+        return sanitizeSvgDasharray(value);
+      case 'font-family':
+        return sanitizeSvgFontFamily(value);
+      case 'font-weight':
+        return sanitizeSvgFontWeight(value);
+      case 'clip-path':
+      case 'mask':
+      case 'filter':
+      case 'marker':
+      case 'marker-start':
+      case 'marker-mid':
+      case 'marker-end':
+        return sanitizeSvgRefValue(value, svgState);
+      default:
+        /* геометрия и прочее: пропускаем как есть */
+        return value;
+    }
+  }
+
+  /* ======================================================================
+   *  ПРЕОБРАЗОВАНИЕ ДОКУМЕНТА
+   * ==================================================================== */
+
+  var ROOT_SELECTORS = [
+    'article',
+    '[role="main"]',
+    'main',
+    '[itemprop="articleBody"]',
+    '#post-content-body',
+    '#content',
+    '.post-content',
+    '.article-content',
+    '.article-formatted-body'
+  ];
+
+  function convert(htmlText) {
+    var srcDoc;
+    try {
+      srcDoc = new DOMParser().parseFromString(htmlText, 'text/html');
+    } catch (e) {
+      throw new Error('HTML не удалось разобрать');
+    }
+    if (!srcDoc || !srcDoc.documentElement || !srcDoc.body) {
+      throw new Error('HTML не удалось разобрать');
+    }
+
+    var body = srcDoc.body;
+
+    /* ---------- состояние двухпроходной обработки якорей ---------- */
+    var state = {
+      usedRefs: new Set(),        /* глобальные ссылки #X (HTML + MathML-область) */
+      candidates: [],             /* {node, value, kind, order} — HTML/MathML цели */
+      svgContexts: [],            /* [{refs:Set, candidates:[], usedXlink}] */
+      order: 0,
+      skip: new Set()             /* элементы, исключаемые из очистки (h1-дубли) */
+    };
+
+    /* ---------------------------------------------------------------
+     * 5.1 — поиск корня статьи
+     * ------------------------------------------------------------- */
+    var root = null;
+    for (var si = 0; si < ROOT_SELECTORS.length; si++) {
+      var found = body.querySelector(ROOT_SELECTORS[si]);
+      if (found) { root = found; break; }
+    }
+    if (!root) root = body;
+
+    /* ---------------------------------------------------------------
+     * 5.2 — поиск заголовка статьи
+     * ------------------------------------------------------------- */
+    function extractTitleText(el) {
+      var clone = el.cloneNode(true);
+      var junk = clone.querySelectorAll(
+        'script, style, [hidden], [aria-hidden="true"]'
+      );
+      for (var k = 0; k < junk.length; k++) junk[k].remove();
+      var styled = clone.querySelectorAll('[style]');
+      for (var s = 0; s < styled.length; s++) {
+        var st = (styled[s].getAttribute('style') || '').toLowerCase().replace(/\s+/g, '');
+        if (st.indexOf('display:none') !== -1 || st.indexOf('visibility:hidden') !== -1) {
+          styled[s].remove();
+        }
+      }
+      return normalizeText(clone.textContent);
+    }
+
+    var title = '';
+    var titleFromRoot = false;
+    var titleH1 = null;
+
+    var rootH1 = root.querySelector('h1');
+    if (rootH1) {
+      var t1 = extractTitleText(rootH1);
+      if (t1) { title = t1; titleFromRoot = true; titleH1 = rootH1; }
+    }
+    if (!title) {
+      var docH1 = srcDoc.querySelector('h1');
+      if (docH1) {
+        var t2 = extractTitleText(docH1);
+        if (t2) title = t2;
+      }
+    }
+    if (!title) {
+      var og = srcDoc.querySelector('meta[property="og:title"]');
+      if (og) {
+        var t3 = normalizeText(og.getAttribute('content') || '');
+        if (t3) title = t3;
+      }
+    }
+    if (!title) {
+      var t4 = normalizeText(srcDoc.title || '');
+      if (t4) title = t4;
+    }
+
+    /* правило про <h1>: исключение дубликатов */
+    if (title) {
+      if (titleFromRoot && titleH1) {
+        state.skip.add(titleH1);
+      } else {
+        var hs = root.querySelectorAll('h1');
+        for (var hi = 0; hi < hs.length; hi++) {
+          if (extractTitleText(hs[hi]) === title) state.skip.add(hs[hi]);
+        }
+      }
+    }
+
+    /* ---------------------------------------------------------------
+     * 5.3 — очистка содержимого
+     * ------------------------------------------------------------- */
+    var output = document.createElement('div');
+
+    function processChildren(srcParent, outParent, ctx) {
+      var kids = srcParent.childNodes;
+      for (var i = 0; i < kids.length; i++) {
+        processNode(kids[i], outParent, ctx);
+      }
+    }
+
+    function processNode(node, outParent, ctx) {
+      if (node.nodeType === 3) {                    /* text */
+        outParent.appendChild(document.createTextNode(node.nodeValue));
+        return;
+      }
+      if (node.nodeType !== 1) return;              /* только элементы */
+      processElement(node, outParent, ctx);
+    }
+
+    /* --- HTML --- */
+    function processElement(el, outParent, ctx) {
+      if (state.skip.has(el)) return;
+
+      var tag = el.tagName.toLowerCase();
+
+      /* правило 2: удаляемые вместе с содержимым (с оговоркой для source) */
+      if (tag === 'source') {
+        if (!ctx.allowSource) return;
+      } else if (DELETE_TAGS.has(tag)) {
+        return;
+      }
+
+      /* правило 3: белый список */
+      if (HTML_TAGS.has(tag)) {
+        if (tag === 'svg')  { processSvgRoot(el, outParent);  return; }
+        if (tag === 'math') { processMathRoot(el, outParent); return; }
+
+        var out = document.createElement(tag);
+        copyHtmlAttributes(el, out, tag);
+        outParent.appendChild(out);
+        processChildren(el, out, {
+          allowSource: tag === 'picture' || tag === 'video' || tag === 'audio'
+        });
+        return;
+      }
+
+      /* правила 4–5: нейтральный элемент — разворачиваем */
+      processChildren(el, outParent, { allowSource: false });
+    }
+
+    function copyHtmlAttributes(src, out, tag) {
+      /* кандидат-цель по id (5.3.6 / 5.3.6.1) */
+      var idVal = src.getAttribute('id');
+      if (idVal) {
+        state.candidates.push({
+          node: out, value: idVal, kind: 'id', order: state.order++
+        });
+      }
+
+      if (tag === 'a') {
+        var href = src.getAttribute('href');
+        if (href !== null && isSafeUrl(href)) {
+          var h = href.trim();
+          out.setAttribute('href', h);
+          if (h.charAt(0) === '#') {
+            var x = h.slice(1);
+            if (x) state.usedRefs.add(x);
+          }
+        }
+        var aTitle = src.getAttribute('title');
+        if (aTitle !== null) out.setAttribute('title', aTitle);
+
+        var nameVal = src.getAttribute('name');
+        if (nameVal) {
+          state.candidates.push({
+            node: out, value: nameVal, kind: 'name', order: state.order++
+          });
+        }
+        return;
+      }
+
+      if (tag === 'img') {
+        copyImageAttrs(src, out);
+        return;
+      }
+
+      if (tag === 'source') {
+        copyImageAttrs(src, out);
+        copyPlain(src, out, ['type', 'media']);
+        return;
+      }
+
+      if (tag === 'video' || tag === 'audio') {
+        var vsrc = src.getAttribute('src');
+        if (vsrc !== null && isSafeUrl(vsrc)) out.setAttribute('src', vsrc.trim());
+        var poster = src.getAttribute('poster');
+        if (poster !== null && isSafeUrl(poster)) out.setAttribute('poster', poster.trim());
+        var bools = ['controls', 'loop', 'muted', 'playsinline'];
+        for (var b = 0; b < bools.length; b++) {
+          if (src.hasAttribute(bools[b])) out.setAttribute(bools[b], '');
+        }
+        return;
+      }
+
+      var allowed = ATTRS[tag] || [];
+      for (var i = 0; i < allowed.length; i++) {
+        var nm = allowed[i];
+        var v = src.getAttribute(nm);
+        if (v === null) continue;
+        if (nm === 'cite') {
+          if (!isSafeUrl(v)) continue;
+          out.setAttribute('cite', v.trim());
+        } else {
+          out.setAttribute(nm, v);
+        }
+      }
+    }
+
+    function copyPlain(src, out, list) {
+      for (var i = 0; i < list.length; i++) {
+        var v = src.getAttribute(list[i]);
+        if (v !== null) out.setAttribute(list[i], v);
+      }
+    }
+
+    /* 5.3.5 — ленивые изображения */
+    function copyImageAttrs(src, out) {
+      var srcVal = src.getAttribute('src');
+      if (!srcVal || !srcVal.trim()) {
+        var lazySrc = ['data-src', 'data-original', 'data-lazy-src'];
+        for (var i = 0; i < lazySrc.length; i++) {
+          var v = src.getAttribute(lazySrc[i]);
+          if (v && v.trim()) { srcVal = v; break; }
+        }
+      }
+      if (srcVal && isSafeUrl(srcVal)) out.setAttribute('src', srcVal.trim());
+
+      var srcsetVal = src.getAttribute('srcset');
+      if (!srcsetVal || !srcsetVal.trim()) {
+        var lazySet = ['data-srcset', 'data-lazy-srcset'];
+        for (var j = 0; j < lazySet.length; j++) {
+          var w = src.getAttribute(lazySet[j]);
+          if (w && w.trim()) { srcsetVal = w; break; }
+        }
+      }
+      if (srcsetVal) {
+        var cleaned = cleanSrcset(srcsetVal);
+        if (cleaned) out.setAttribute('srcset', cleaned);
+      }
+
+      copyPlain(src, out, ['alt', 'title', 'width', 'height']);
+    }
+
+    /* --- SVG (5.3.3) --- */
+    function processSvgRoot(el, outParent) {
+      var svgState = { refs: new Set(), candidates: [], usedXlink: false };
+      state.svgContexts.push(svgState);
+
+      var out = document.createElementNS(SVG_NS, 'svg');
+      copySvgAttrs(el, out, svgState);
+      outParent.appendChild(out);
+      processSvgChildren(el, out, svgState);
+
+      if (svgState.usedXlink && !out.hasAttribute('xmlns:xlink')) {
+        out.setAttribute('xmlns:xlink', XLINK_NS);
+      }
+    }
+
+    function copySvgAttrs(src, out, svgState) {
+      var attrs = src.attributes;
+      for (var i = 0; i < attrs.length; i++) {
+        var attr = attrs[i];
+        var lname = attr.name.toLowerCase();
+        var value = attr.value;
+
+        if (lname === 'id') {
+          svgState.candidates.push({
+            node: out, value: value, kind: 'id', order: state.order++
+          });
+          continue;
+        }
+        if (lname === 'href' || lname === 'xlink:href') {
+          var v = value.trim();
+          if (v.charAt(0) === '#') {
+            var x = v.slice(1);
+            if (x) svgState.refs.add(x);
+            if (lname === 'xlink:href') {
+              out.setAttributeNS(XLINK_NS, 'xlink:href', v);
+              svgState.usedXlink = true;
+            } else {
+              out.setAttribute('href', v);
+            }
+          }
+          continue;
+        }
+        var canonical = SVG_ATTRS.get(lname);
+        if (!canonical) continue;
+
+        /* value проходит проверку в sanitizeSvgAttr.
+           Результат null — атрибут не копируется. */
+        var cleaned = sanitizeSvgAttr(canonical, value, svgState);
+        if (cleaned !== null) out.setAttribute(canonical, cleaned);
+      }
+    }
+
+    function processSvgChildren(srcParent, outParent, svgState) {
+      var kids = srcParent.childNodes;
+      for (var i = 0; i < kids.length; i++) {
+        processSvgNode(kids[i], outParent, svgState);
+      }
+    }
+
+    function processSvgNode(node, outParent, svgState) {
+      if (node.nodeType === 3) {
+        outParent.appendChild(document.createTextNode(node.nodeValue));
+        return;
+      }
+      if (node.nodeType !== 1) return;
+
+      var lname = node.tagName.toLowerCase();
+
+      if (SVG_DELETE.has(lname)) return;             /* удаление с содержимым */
+
+      /* --- foreignObject: сохраняем только геометрию,
+             а содержимое прогоняем через обычный HTML-конвейер. --- */
+      if (lname === 'foreignobject') {
+        var fo = document.createElementNS(SVG_NS, 'foreignObject');
+        copyPlain(node, fo, ['x', 'y', 'width', 'height', 'transform']);
+        outParent.appendChild(fo);
+        processChildren(node, fo, { allowSource: false });
+        return;
+      }
+
+      var canonical = SVG_TAG_MAP.get(lname);
+      if (canonical) {
+        var out = document.createElementNS(SVG_NS, canonical);
+        copySvgAttrs(node, out, svgState);
+        outParent.appendChild(out);
+        processSvgChildren(node, out, svgState);
+        return;
+      }
+
+      /* нейтральный — разворачиваем */
+      processSvgChildren(node, outParent, svgState);
+    }
+
+    /* --- MathML (5.3.4) --- */
+    function processMathRoot(el, outParent) {
+      var out = document.createElementNS(MATH_NS, 'math');
+      copyMathAttrs(el, out, 'math');
+      outParent.appendChild(out);
+      processMathChildren(el, out);
+    }
+
+    function copyMathAttrs(src, out, tag) {
+      var idVal = src.getAttribute('id');
+      if (idVal) {
+        state.candidates.push({
+          node: out, value: idVal, kind: 'id', order: state.order++
+        });
+      }
+      var list = MATH_ATTRS[tag] || [];
+      for (var i = 0; i < list.length; i++) {
+        var v = src.getAttribute(list[i]);
+        if (v !== null) out.setAttribute(list[i], v);
+      }
+    }
+
+    function processMathChildren(srcParent, outParent) {
+      var kids = srcParent.childNodes;
+      for (var i = 0; i < kids.length; i++) {
+        processMathNode(kids[i], outParent);
+      }
+    }
+
+    function processMathNode(node, outParent) {
+      if (node.nodeType === 3) {
+        outParent.appendChild(document.createTextNode(node.nodeValue));
+        return;
+      }
+      if (node.nodeType !== 1) return;
+
+      var lname = node.tagName.toLowerCase();
+
+      if (lname === 'annotation-xml') {
+        var enc = (node.getAttribute('encoding') || '').trim();
+        if (ANNOTATION_XML_ALLOWED.indexOf(enc) === -1) return;
+
+        var ax = document.createElementNS(MATH_NS, 'annotation-xml');
+        copyMathAttrs(node, ax, 'annotation-xml');
+        ax.setAttribute('encoding', enc);
+        outParent.appendChild(ax);
+
+        if (ANNOTATION_XML_MATHML.indexOf(enc) !== -1) {
+          processMathChildren(node, ax);
+        } else {
+          processChildren(node, ax, { allowSource: false });
+        }
+        return;
+      }
+
+      if (lname === 'annotation') {
+        var an = document.createElementNS(MATH_NS, 'annotation');
+        copyMathAttrs(node, an, 'annotation');
+        outParent.appendChild(an);
+        an.appendChild(document.createTextNode(node.textContent));
+        return;
+      }
+
+      if (MATH_TAGS.has(lname)) {
+        var out = document.createElementNS(MATH_NS, lname);
+        copyMathAttrs(node, out, lname);
+        outParent.appendChild(out);
+        processMathChildren(node, out);
+        return;
+      }
+
+      processMathChildren(node, outParent);
+    }
+
+    /* ---------- первый проход ---------- */
+    processChildren(root, output, { allowSource: false });
+
+    /* ---------- 5.3.6.1 — второй проход: назначение якорей ---------- */
+    state.usedRefs.forEach(function (x) {
+      var best = null;
+      for (var i = 0; i < state.candidates.length; i++) {
+        var c = state.candidates[i];
+        if (c.value !== x) continue;
+        if (!best || c.order < best.order) best = c;
+      }
+      if (!best) return;
+      if (best.kind === 'id') best.node.setAttribute('id', x);
+      else best.node.setAttribute('name', x);
+    });
+
+    state.svgContexts.forEach(function (svgState) {
+      svgState.refs.forEach(function (x) {
+        var best = null;
+        for (var i = 0; i < svgState.candidates.length; i++) {
+          var c = svgState.candidates[i];
+          if (c.value !== x) continue;
+          if (!best || c.order < best.order) best = c;
+        }
+        if (best) best.node.setAttribute('id', x);
+      });
+    });
+
+    /* ---------- 5.4 — обёртка таблиц ---------- */
+    var tables = output.querySelectorAll('table');
+    for (var ti = 0; ti < tables.length; ti++) {
+      var tbl = tables[ti];
+      if (!tbl.parentNode) continue;
+      var wrap = document.createElement('div');
+      wrap.className = 'table-wrap';
+      tbl.parentNode.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    }
+
+    /* ---------- проверка непустого результата ---------- */
+    var contentHtml = output.innerHTML;
+    var hasText = normalizeText(output.textContent) !== '';
+    var hasMedia = !!output.querySelector('img, svg, video, audio, table, hr, br, picture');
+    if (!hasText && !hasMedia && !title) {
+      throw new Error('Не удалось извлечь содержимое статьи');
+    }
+
+    /* ---------- сборка выходного документа ---------- */
+    var docTitle = title || 'document';
+    var titleHtml = title ? '<h1>' + escapeHtml(title) + '</h1>\n' : '';
+
+    var css = OUTPUT_CSS;
+    if (justifyOn) {
+      css += '\narticle{text-align:justify;}' +
+             '\nh1,h2,h3,h4,h5,h6,pre{text-align:left;}';
+    }
+
+    var html = '<!DOCTYPE html>\n' +
+      '<html lang="ru">\n' +
+      '<head>\n' +
+      '<meta charset="utf-8">\n' +
+      '<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+      '<title>' + escapeHtml(docTitle) + '</title>\n' +
+      '<style>\n' + css + '\n</style>\n' +
+      '</head>\n' +
+      '<body>\n' +
+      '<article lang="ru">\n' +
+      titleHtml +
+      contentHtml + '\n' +
+      '</article>\n' +
+      '</body>\n' +
+      '</html>\n';
+
+    return html;
+  }
+
+  /* ======================================================================
+   *  СТИЛИ РЕЗУЛЬТАТА (раздел 6)
+   * ==================================================================== */
+  var OUTPUT_CSS = [
+    'html{font-size:48px;-webkit-hyphens:auto;hyphens:auto;}',
+    'body{margin:0;padding:0 2px 0 4px;-webkit-hyphens:auto;hyphens:auto;}',
+    'article{width:100%;max-width:none;margin:0;box-sizing:border-box;' +
+      '-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word;word-wrap:break-word;}',
+    'article *,article *::before,article *::after{box-sizing:border-box;}',
+    'h1,h2,h3,h4,h5,h6{font-weight:700;line-height:1.2;margin:1em 0 .5em;' +
+      '-webkit-hyphens:auto;hyphens:auto;}',
+    'h1{font-size:1.5rem;}',
+    'h2{font-size:1.25rem;}',
+    'h3{font-size:1.1rem;}',
+    'h4{font-size:1rem;}',
+    'h5{font-size:.9rem;}',
+    'h6{font-size:.85rem;}',
+    'p,ul,ol,dl,blockquote,figure,pre,table,details{margin:0 0 1em;}',
+    'ul,ol{padding-left:1.1em;}',
+    'li{margin:.15em 0;}',
+    'dl dt{font-weight:700;margin-top:.4em;}',
+    'dl dd{margin-left:1em;}',
+    'pre,code,kbd,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;' +
+      'font-size:.65rem;}',
+    'pre{overflow-x:auto;padding:.3em;background:rgba(0,0,0,.05);}',
+    'pre,code,kbd,samp,var,svg,math{-webkit-hyphens:manual;hyphens:manual;}',
+    'img,picture,svg,video,audio{max-width:100%;height:auto;}',
+    'figure{margin:1em 0;}',
+    'figcaption{font-size:.8rem;opacity:.85;}',
+    'table{border-collapse:collapse;max-width:100%;}',
+    'td,th{border:1px solid #bbb;padding:.15em .3em;vertical-align:top;}',
+    'th{text-align:left;}',
+    'caption{text-align:left;font-weight:700;padding-bottom:.2em;}',
+    '.table-wrap{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;}',
+    'blockquote{border-left:.1em solid #bbb;margin:1em 0;padding-left:.6em;}',
+    'a{color:inherit;text-decoration:underline;}',
+    'hr{border:0;border-top:1px solid #bbb;margin:1em 0;}',
+    'details summary{cursor:pointer;}',
+    'math{font-size:1rem;}',
+    'math[display="block"]{display:block;text-align:center;margin:1em 0;}'
+  ].join('\n');
+
+  /* ======================================================================
+   *  ИНТЕРФЕЙС
+   * ==================================================================== */
+
+  var dropzone   = document.getElementById('dropzone');
+  var pickBtn    = document.getElementById('pickBtn');
+  var fileInput  = document.getElementById('fileInput');
+  var manualInput= document.getElementById('manualInput');
+  var manualBtn  = document.getElementById('manualBtn');
+  var resultsBox = document.getElementById('results');
+  var optJustify = document.getElementById('optJustify');
+
+  optJustify.addEventListener('change', function () {
+    justifyOn = optJustify.checked;
+  });
+
+  function addResultCard(fileName, html) {
+    var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var sizeKb = (blob.size / 1024).toFixed(1).replace('.', ',');
+
+    var card = document.createElement('div');
+    card.className = 'card';
+
+    var name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = fileName;
+
+    var size = document.createElement('div');
+    size.className = 'size';
+    size.textContent = sizeKb + ' КБ';
+
+    var link = document.createElement('a');
+    link.className = 'btn';
+    link.href = url;
+    link.download = fileName;
+    link.textContent = 'Скачать';
+
+    card.appendChild(name);
+    card.appendChild(size);
+    card.appendChild(link);
+    resultsBox.appendChild(card);
+  }
+
+  function addErrorCard(fileName, message) {
+    var card = document.createElement('div');
+    card.className = 'card error';
+
+    var name = document.createElement('div');
+    name.className = 'name';
+    name.textContent = fileName;
+
+    var size = document.createElement('div');
+    size.className = 'size';
+    size.textContent = message;
+
+    card.appendChild(name);
+    card.appendChild(size);
+    resultsBox.appendChild(card);
+  }
+
+  function outputFileName(sourceName) {
+    var base = String(sourceName || 'document.html').replace(/^.*[\\\/]/, '');
+    base = base.replace(/\.(html?|xhtml)$/i, '');
+    if (!base) base = 'document';
+    return base + '.ru.html';
+  }
+
+  function processText(text, sourceName, outName) {
+    if (!text || !text.trim()) {
+      addErrorCard(outName || sourceName, 'Пустой ввод');
+      return;
+    }
+    try {
+      var html = convert(text);
+      addResultCard(outName || outputFileName(sourceName), html);
+    } catch (e) {
+      addErrorCard(outName || sourceName, e && e.message ? e.message : 'Ошибка обработки');
+    }
+  }
+
+  function handleFiles(files) {
+    if (!files || !files.length) return;
+    for (var i = 0; i < files.length; i++) {
+      (function (file) {
+        var reader = new FileReader();
+        reader.onerror = function () {
+          addErrorCard(outputFileName(file.name), 'Не удалось прочитать файл');
+        };
+        reader.onload = function () {
+          processText(String(reader.result || ''), file.name);
+        };
+        reader.readAsText(file, 'utf-8');
+      })(files[i]);
+    }
+  }
+
+  /* --- выбор файлов --- */
+  pickBtn.addEventListener('click', function (ev) {
+    ev.stopPropagation();
+    fileInput.click();
+  });
+
+  dropzone.addEventListener('click', function (ev) {
+    if (ev.target === pickBtn || ev.target === fileInput) return;
+    fileInput.click();
+  });
+
+  dropzone.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Enter' || ev.key === ' ') {
+      ev.preventDefault();
+      fileInput.click();
+    }
+  });
+
+  fileInput.addEventListener('change', function () {
+    handleFiles(fileInput.files);
+    fileInput.value = '';
+  });
+
+  /* --- перетаскивание (3.2) --- */
+  var dragDepth = 0;
+
+  function setDragging(on) {
+    document.body.classList.toggle('dragging', on);
+    dropzone.classList.toggle('drag', on);
+  }
+
+  window.addEventListener('dragenter', function (ev) {
+    ev.preventDefault();
+    dragDepth++;
+    setDragging(true);
+  });
+
+  window.addEventListener('dragover', function (ev) {
+    ev.preventDefault();
+    if (ev.dataTransfer) {
+      try { ev.dataTransfer.dropEffect = 'copy'; } catch (e) {}
+    }
+  });
+
+  window.addEventListener('dragleave', function (ev) {
+    ev.preventDefault();
+    dragDepth--;
+    if (dragDepth <= 0) { dragDepth = 0; setDragging(false); }
+  });
+
+  window.addEventListener('drop', function (ev) {
+    ev.preventDefault();
+    dragDepth = 0;
+    setDragging(false);
+    if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+      handleFiles(ev.dataTransfer.files);
+    }
+  });
+
+  /* --- ручной ввод --- */
+  manualBtn.addEventListener('click', function () {
+    processText(manualInput.value, 'manual.html', 'manual.ru.html');
+  });
+
+})();
+</script>
+</body>
+</html>
