@@ -1,0 +1,2467 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конвертер HTML-статей</title>
+<style>
+:root { color-scheme: light dark; }
+* { box-sizing: border-box; }
+body {
+margin: 0; padding: 16px;
+font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+background: #f2f4f7; color: #16202b;
+}
+@media (prefers-color-scheme: dark) {
+body { background: #14181d; color: #e6ebf1; }
+.panel, .card { background: #1c2229 !important; border-color: #2b343d !important; }
+.dropzone { border-color: #3a4652 !important; background: #1a2027 !important; }
+textarea { background: #12171c !important; color: #e6ebf1 !important; border-color: #2b343d !important; }
+.help { color: #9aa7b4 !important; }
+}
+.app { max-width: 880px; margin: 0 auto; }
+.app > h1 { font-size: 24px; margin: 0 0 16px; }
+.panel {
+background: #fff; border: 1px solid #dbe1e8; border-radius: 14px;
+padding: 18px; display: flex; flex-direction: column; gap: 16px;
+}
+.dropzone {
+border: 2px dashed #b8c4d2; border-radius: 12px; background: #fafbfd;
+padding: 26px 16px; text-align: center; cursor: pointer;
+transition: background .15s, border-color .15s;
+}
+.dropzone p { margin: 0 0 12px; font-size: 15px; color: #5a6a7a; }
+.dropzone.drag, body.dragging .dropzone { border-color: #2f7cf6; background: #eaf2ff; }
+body.dragging { outline: 4px dashed #2f7cf6; outline-offset: -8px; }
+.btn {
+display: inline-block; padding: 9px 16px; border-radius: 9px; border: 1px solid #2f7cf6;
+background: #2f7cf6; color: #fff; font: inherit; font-size: 15px; cursor: pointer;
+text-decoration: none; line-height: 1.2;
+}
+.btn:hover { filter: brightness(1.06); }
+.btn.secondary { background: transparent; color: #2f7cf6; }
+details > summary {
+cursor: pointer; font-weight: 600; padding: 6px 0; list-style: none;
+}
+details > summary::-webkit-details-marker { display: none; }
+details > summary::before { content: "▸ "; }
+details[open] > summary::before { content: "▾ "; }
+textarea {
+width: 100%; min-height: 170px; margin-top: 10px; padding: 10px;
+font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace;
+border: 1px solid #cfd8e3; border-radius: 9px; resize: vertical; background: #fff; color: #16202b;
+}
+.manual-actions { margin-top: 10px; }
+.setting-row {
+display: flex; align-items: center; gap: 10px;
+padding: 6px 0; cursor: pointer; font-size: 15px;
+}
+.setting-row input { margin: 0; accent-color: #2f7cf6; }
+.setting-row code { font-size: 13px; background: rgba(127,127,127,.15); padding: 1px 4px; border-radius: 3px; }
+.results { display: flex; flex-direction: column; gap: 10px; }
+.card {
+background: #fff; border: 1px solid #dbe1e8; border-radius: 11px;
+padding: 12px 14px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.card .name { font-weight: 600; word-break: break-all; flex: 1 1 220px; }
+.card .size { color: #6b7b8c; font-size: 14px; white-space: nowrap; }
+.card.error { border-color: #e8b4b4; background: #fff5f5; }
+.card.error .name { color: #b3261e; }
+.card.error .size { color: #b3261e; }
+.help { font-size: 14px; color: #5a6a7a; line-height: 1.5; margin-top: 10px; }
+.help p { margin: 0 0 8px; }
+.help p:last-child { margin-bottom: 0; }
+</style>
+</head>
+<body>
+<main class="app">
+<h1>Конвертер HTML-статей</h1>
+<section class="panel">
+<div id="dropzone" class="dropzone">
+<p>Перетащите сюда файлы <b>.html</b> / <b>.htm</b> / <b>.txt</b> / <b>.md</b> — можно несколько</p>
+<button type="button" class="btn" id="pickBtn">Выбрать файлы</button>
+<input type="file" id="fileInput"
+accept=".html,.htm,.txt,.text,.md,.markdown,text/html,text/plain,text/markdown"
+multiple hidden>
+</div>
+<details>
+<summary>Настройки отображения</summary>
+<label class="setting-row">
+<input type="checkbox" id="optJustify">
+<span>Выравнивание по ширине</span>
+</label>
+<label class="setting-row">
+<input type="checkbox" id="optStrong" checked>
+<span>В <code>.txt</code>/<code>.md</code> заменять <code>**текст**</code> на <code>&lt;strong&gt;</code></span>
+</label>
+</details>
+<details class="manual">
+<summary>Вставить HTML вручную</summary>
+<textarea id="manualInput" placeholder="Вставьте полный HTML-документ или фрагмент…" spellcheck="false"></textarea>
+<div class="manual-actions">
+<button type="button" class="btn" id="manualBtn">Обработать</button>
+</div>
+</details>
+<div id="results" class="results"></div>
+<details>
+<summary>О программе</summary>
+<div class="help">
+<p>Программа извлекает из каждого HTML-документа только статью: заголовок и тело основного
+контента. Шапка и подвал сайта, навигация, рекламные и служебные блоки, стили и скрипты
+исходника в результат не попадают.</p>
+<p>Поддерживаются файлы <code>.html</code>/<code>.htm</code>, а также текстовые источники
+<code>.txt</code> и <code>.md</code>. Текстовые файлы сначала преобразуются во внутренний
+HTML (заголовок, абзацы, подзаголовки, <code>**жирный**</code>), а затем проходят тот же
+конвейер, что и обычные HTML-статьи, — так итоговый результат получается одинаковым по
+свойствам для всех форматов.</p>
+<p>К содержимому применяется фиксированный набор типографских правил для доступности:
+крупный шрифт (базовый размер 48px), автоматические переносы слов и минимальные
+отступы по краям, чтобы текст было удобно читать при слабом зрении. Изображения,
+таблицы, формулы MathML и SVG-схемы сохраняются и подгоняются по ширине статьи.
+Сохраняются язык и направление текста исходника, дорожки субтитров и описаний,
+связи заголовков сложных таблиц.</p>
+<p>В SVG-схемах сохраняются параметры фильтров, маркеров и градиентов, подписи
+доступности role и aria-label. Внешние ресурсы в схемах не загружаются: ссылки
+только локальные, на элементы того же документа.</p>
+<p>Скачанный файл — самостоятельная статическая веб-страница: семантическая разметка
+статьи со Schema.org, метаописание и Open Graph для предпросмотра в соцсетях,
+поддержка светлой и тёмной темы браузера, стили для печати. Внешних зависимостей
+нет — стили встроены, файл можно сразу выкладывать на любой статический хостинг.</p>
+<p>Каждый результат скачивается отдельным файлом с именем
+<code>&lt;исходное имя&gt;.ru.html</code>. Просмотр внутри программы не предусмотрен —
+откройте скачанный файл в браузере.</p>
+</div>
+</details>
+</section>
+</main>
+<script>
+/* ======================================================================
+*  Версия 6.2.1
+*  6.2.1 (правки только в OUTPUT_CSS, конвейер не изменён):
+*  — article: max-width:none → 100% (100vw не используется: игнорирует
+*    поля body и полосу прокрутки);
+*  — pre: убрана локальная прокрутка, включён мягкий перенос
+*    (white-space:pre-wrap + overflow-wrap:break-word + max-width:100%);
+*    один break-word без pre-wrap не работает — точек переноса нет;
+*  — td/th: overflow-wrap:anywhere (уменьшает min-content, поэтому
+*    таблица с длинным токеном сжимается до 100%); раскладка не fixed;
+*  — таблицы от четырёх ячеек в строке: min-width:10ch на ячейку,
+*    прокручивается только .table-wrap, страница не расширяется;
+*  — math: max-width:100%; строчные — обычный inline-block с
+*    vertical-align:middle и локальной прокруткой; сложные по структуре
+*    (дробь, корень, mtable, знаки сверху/снизу) выносятся на свою строку;
+*    блочные получили overflow-x:auto.
+*  Обрезание (overflow:hidden/clip) не применяется нигде, overflow-x
+*  на html/body не добавляется. База 48px, шкала, поля, темы, печать,
+*  фокус-обводка, семантика и метаданные — без изменений.
+*  6.2.0:
+*  — поддержка входных файлов .txt/.md: чистая функция textToHtml
+*    (порт логики txt2web) строит промежуточный HTML-документ, который
+*    затем проходит через тот же конвейер convert(), что и .html;
+*    сам convert() не изменён;
+*  — чтение файлов через readAsArrayBuffer с fallback кодировки
+*    windows-1251 (важно для .txt, полезно и для .html);
+*  — настройка отображения «**текст** → <strong>текст</strong>»
+*    для текстовых источников;
+*  — расширены accept и распознавание расширений в outputFileName.
+*  База 6.1.0: сканер баланса скобок для var с fallback, усиленные
+*  санитайзеры SVG, грамматика чисел, точные enum-списки.
+* ==================================================================== */
+(function () {
+'use strict';
+var justifyOn = false;
+var strongOn = true;
+/* ======================================================================
+*  КОНСТАНТЫ И БЕЛЫЕ СПИСКИ
+* ==================================================================== */
+var SVG_NS   = 'http://www.w3.org/2000/svg';
+var XLINK_NS = 'http://www.w3.org/1999/xlink';
+var MATH_NS  = 'http://www.w3.org/1998/Math/MathML';
+var HTML_TAGS = new Set([
+'p','div','section','article','aside','blockquote','figure','figcaption','hr','br',
+'ul','ol','li','dl','dt','dd','table','thead','tbody','tfoot','tr','th','td','caption',
+'col','colgroup',
+'pre','details','summary',
+'h1','h2','h3','h4','h5','h6','hgroup',
+'a','strong','b','em','i','u','s','big','del','ins','mark','small','sub','sup',
+'code','kbd','samp','var','abbr','cite','q','time','data','dfn','address',
+'bdi','bdo','ruby','rt','rp','wbr',
+'img','picture','source','video','audio','track',
+'svg','math'
+]);
+var DELETE_TAGS = new Set([
+'script','style','link','meta','base','noscript','template','iframe','object','embed','applet',
+'form','input','button','select','option','optgroup','textarea','fieldset','legend','label',
+'nav','header','footer','menu','dialog','canvas','map','area','param','source'
+]);
+var ATTRS = {
+a: ['href','title','hreflang','rel'],
+img: ['src','srcset','sizes','alt','title','width','height','loading','decoding'],
+source: ['src','srcset','sizes','type','media'],
+video: ['src','controls','poster','loop','muted','playsinline'],
+audio: ['src','controls','poster','loop','muted','playsinline'],
+track: ['src','kind','srclang','label','default'],
+td: ['colspan','rowspan','scope','headers','abbr'],
+th: ['colspan','rowspan','scope','headers','abbr'],
+col: ['span'],
+colgroup: ['span'],
+ol: ['start','reversed','type'],
+details: ['open'],
+time: ['datetime'],
+abbr: ['title'],
+dfn: ['title'],
+data: ['value'],
+blockquote: ['cite','datetime'],
+q: ['cite','datetime'],
+del: ['cite','datetime'],
+ins: ['cite','datetime'],
+pre: []
+};
+var TRACK_KINDS = ['subtitles','captions','descriptions','chapters','metadata'];
+var REL_TOKENS = ['nofollow','noopener','noreferrer','external','tag','author','license'];
+var LANG_RE = /^[a-zA-Z]{1,8}(-[a-zA-Z0-9]{1,8})*$/;
+var SCOPE_VALUES = ['row','col','rowgroup','colgroup'];
+var OL_TYPES = ['1','a','A','i','I'];
+var LOADING_VALUES = ['lazy','eager'];
+var DECODING_VALUES = ['sync','async','auto'];
+var HTML_TEXT_MAX = 300;
+var ALT_TEXT_MAX = 1000;
+var SVG_TAG_LIST = [
+'g','defs','symbol','use','title','desc','path','rect','circle','ellipse','line','polyline',
+'polygon','text','tspan','textPath','image','marker','pattern','clipPath','mask',
+'linearGradient','radialGradient','stop','filter','feGaussianBlur','feOffset','feBlend',
+'feColorMatrix','feMerge','feMergeNode','feFlood','feComposite','feTurbulence',
+'feDropShadow','feMorphology','feTile','feComponentTransfer',
+'feFuncR','feFuncG','feFuncB','feFuncA','feDisplacementMap',
+'svg','a'
+];
+var SVG_TAG_MAP = new Map();
+SVG_TAG_LIST.forEach(function (t) { SVG_TAG_MAP.set(t.toLowerCase(), t); });
+var SVG_DELETE = new Set([
+'script','handler','set','animate','animatemotion','animatetransform','discard',
+'metadata','animatecolor'
+]);
+var SVG_TEXT_CONTAINERS = new Set(['text','tspan','textpath','title','desc','a']);
+var SVG_NON_VISUAL = new Set([
+'defs','symbol','clippath','mask','pattern','marker',
+'lineargradient','radialgradient','filter','title','desc',
+'fegaussianblur','feoffset','feblend','fecolormatrix','femerge','femergenode',
+'feflood','fecomposite','feturbulence','fedropshadow','femorphology','fetile',
+'fecomponenttransfer','fefuncr','fefuncg','fefuncb','fefunca','fedisplacementmap'
+]);
+var SVG_ATTR_LIST = [
+'d','x','y','x1','y1','x2','y2','cx','cy','r','rx','ry','width','height','points',
+'transform','viewBox','preserveAspectRatio','dx','dy',
+'fill','fill-opacity','fill-rule','stroke','stroke-width',
+'stroke-linecap','stroke-linejoin','stroke-dasharray','stroke-dashoffset','stroke-opacity',
+'opacity','color','stop-color','stop-opacity','offset','gradientUnits','gradientTransform',
+'patternUnits','clip-path','clip-rule','mask','filter',
+'font-family','font-size','font-weight','font-style','text-anchor','dominant-baseline',
+'marker','marker-start','marker-mid','marker-end',
+'stdDeviation','radius','baseFrequency','numOctaves','seed','scale',
+'k1','k2','k3','k4','slope','intercept','amplitude','exponent','values','tableValues',
+'type','operator','mode','edgeMode','stitchTiles','xChannelSelector','yChannelSelector',
+'color-interpolation-filters','in','in2','result','flood-color','flood-opacity',
+'markerWidth','markerHeight','refX','refY','orient','markerUnits','fx','fy','fr',
+'spreadMethod','clipPathUnits','maskUnits','maskContentUnits','patternContentUnits',
+'primitiveUnits','patternTransform',
+'paint-order','vector-effect','stroke-miterlimit','text-decoration',
+'letter-spacing','word-spacing','direction','writing-mode'
+];
+var SVG_ATTRS = new Map();
+SVG_ATTR_LIST.forEach(function (a) { SVG_ATTRS.set(a.toLowerCase(), a); });
+var SVG_STYLE_PROPS = [
+'fill','fill-rule','fill-opacity','stroke','stroke-width','stroke-linecap','stroke-linejoin',
+'stroke-dasharray','stroke-dashoffset','stroke-opacity','opacity','color','stop-color',
+'stop-opacity','clip-rule','clip-path','mask','filter','marker','marker-start','marker-mid',
+'marker-end','font-family','font-size','font-weight','font-style','text-anchor','dominant-baseline',
+'flood-color','flood-opacity','color-interpolation-filters',
+'paint-order','vector-effect','stroke-miterlimit','text-decoration',
+'letter-spacing','word-spacing','direction','writing-mode'
+];
+var SVG_STYLE_PROP_SET = new Set(SVG_STYLE_PROPS);
+var SVG_SERVICE_PROPS = new Set(['display','visibility']);
+var SVG_DISPLAY_VALUES = ['none','inline','block','inline-block','flex','inline-flex','contents'];
+var SVG_VISIBILITY_VALUES = ['visible','hidden'];
+var CSS_WIDE_KEYWORDS = new Set(['inherit','initial','unset','revert','revert-layer']);
+var SVG_REF_ATTRS = [
+'fill','stroke','color','stop-color','clip-path','mask','filter',
+'marker','marker-start','marker-mid','marker-end','href','xlink:href'
+];
+var CSS_LIMITS = { block: 200000, blocks: 200, rules: 5000, decls: 200, value: 2000 };
+var SVG_ROLES = ['img','presentation','none','group','figure',
+'graphics-document','graphics-object','graphics-symbol'];
+var ARIA_LABEL_MAX = 300;
+var SVG_FUNC_TYPES = ['identity','table','discrete','linear','gamma'];
+var SVG_FILTER_TYPE = {
+fecolormatrix: ['matrix','saturate','hueRotate','luminanceToAlpha'],
+feturbulence: ['fractalNoise','turbulence'],
+fefuncr: SVG_FUNC_TYPES, fefuncg: SVG_FUNC_TYPES,
+fefuncb: SVG_FUNC_TYPES, fefunca: SVG_FUNC_TYPES
+};
+var SVG_FILTER_OPERATOR = {
+fecomposite: ['over','in','out','atop','xor','arithmetic','lighter'],
+femorphology: ['erode','dilate']
+};
+var SVG_BLEND_MODES = ['normal','multiply','screen','darken','lighten','overlay',
+'color-dodge','color-burn','hard-light','soft-light','difference','exclusion',
+'hue','saturation','color','luminosity'];
+var SVG_EDGE_MODES = ['duplicate','wrap','none'];
+var SVG_FILTER_INPUT_KEYWORDS = ['SourceGraphic','SourceAlpha','BackgroundImage',
+'BackgroundAlpha','FillPaint','StrokePaint'];
+var SVG_COORD_UNITS = ['userSpaceOnUse','objectBoundingBox'];
+var SVG_ALIGN_VALUES = ['none','xMinYMin','xMidYMin','xMaxYMin','xMinYMid','xMidYMid',
+'xMaxYMid','xMinYMax','xMidYMax','xMaxYMax'];
+var SVG_FONT_SIZE_WORDS = ['xx-small','x-small','small','medium','large','x-large','xx-large',
+'larger','smaller'];
+var SVG_WRITING_MODES = ['horizontal-tb','vertical-rl','vertical-lr',
+'lr','lr-tb','rl','rl-tb','tb','tb-rl'];
+var SVG_VECTOR_EFFECTS = ['none','non-scaling-stroke','non-scaling-size',
+'non-rotation','fixed-position'];
+var SVG_TEXT_DECORATIONS = ['underline','overline','line-through','blink'];
+var SVG_PAINT_ORDER_WORDS = ['fill','stroke','markers'];
+var SVG_COLOR_FUNCS = ['rgb','rgba','hsl','hsla','hwb','lab','lch','oklab','oklch',
+'color','color-mix'];
+var SVG_TRANSFORM_ARITY = {
+matrix: [6,6], translate: [1,2], scale: [1,2], rotate: [1,3], skewx: [1,1], skewy: [1,1]
+};
+var SVG_TRANSFORM_CANON = {
+matrix: 'matrix', translate: 'translate', scale: 'scale', rotate: 'rotate',
+'skewx': 'skewX', skewy: 'skewY'
+};
+var SVG_UNITS = ['px','em','rem','%','pt','pc','cm','mm','in','ex','ch','vw','vh','vmin','vmax'];
+var MATH_TAGS = new Set([
+'mrow','mi','mn','mo','mtext','mspace','ms','mfrac','msqrt','mroot','msub','msup','msubsup',
+'munder','mover','munderover','mmultiscripts','mprescripts','mtable','mtr','mtd','mlabeledtr',
+'mfenced','menclose','mstyle','mphantom','mpadded','merror','semantics','annotation',
+'annotation-xml','none'
+]);
+var MATH_TABLE_ATTRS = [
+'columnalign','rowalign','columnlines','rowlines','columnspacing','rowspacing',
+'columnwidth','frame','framespacing','equalrows','equalcolumns','displaystyle'
+];
+var MATH_ATTRS = {
+math: ['display','displaystyle','mathvariant','mathsize','mathcolor','mathbackground','alttext'],
+mstyle: ['displaystyle','scriptlevel','mathvariant','mathsize','mathcolor','mathbackground'],
+mo: ['fence','separator','stretchy','form','lspace','rspace','largeop','movablelimits',
+'symmetric','minsize','maxsize'],
+mtable: MATH_TABLE_ATTRS,
+mtr: MATH_TABLE_ATTRS,
+mtd: MATH_TABLE_ATTRS,
+mspace: ['width','height','depth','linebreak'],
+mfrac: ['linethickness','bevelled'],
+mpadded: ['width','height','depth','lspace','voffset'],
+menclose: ['notation'],
+mover: ['accent'],
+munder: ['accentunder'],
+munderover: ['accent','accentunder'],
+ms: ['lquote','rquote']
+};
+var MATH_VARIANTS = ['normal','bold','italic','bold-italic','double-struck',
+'bold-fraktur','script','bold-script','fraktur','sans-serif','bold-sans-serif',
+'sans-serif-italic','sans-serif-bold-italic','monospace','initial','tailed',
+'looped','stretched'];
+var MATH_SIZE_WORDS = ['small','normal','big'];
+var MATH_MO_FORM = ['prefix','infix','postfix'];
+var MATH_LINEBREAK = ['auto','newline','indentingnewline','nobreak','goodbreak','badbreak'];
+var MENCLOSE_NOTATIONS = ['longdiv','actuarial','phasorangle','radical','box','roundedbox',
+'circle','left','right','top','bottom','updiagonalstrike','downdiagonalstrike',
+'verticalstrike','horizontalstrike','madruwb','updiagonalarrow'];
+var MATH_COLUMN_ALIGN = ['left','center','right'];
+var MATH_ROW_ALIGN = ['top','bottom','center','baseline','axis'];
+var MATH_LINES = ['none','solid','dashed'];
+var MATH_FRAME = ['none','solid','dashed'];
+var MATH_COLUMN_WIDTH_WORDS = ['auto','fit'];
+var ANNOTATION_XML_ALLOWED = ['application/xhtml+xml','text/html'];
+var ANNOTATION_XML_CONTENT = ['MathML-Content','application/mathml-content+xml'];
+/* ======================================================================
+*  ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ
+* ==================================================================== */
+function normalizeText(s) {
+return String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+}
+function escapeHtml(s) {
+return String(s).replace(/[&<>"]/g, function (c) {
+return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c];
+});
+}
+function isSafeUrl(raw) {
+if (typeof raw !== 'string') return false;
+var v = raw.trim();
+if (!v) return false;
+if (v.charAt(0) === '#') return true;
+if (v.slice(0, 2) === '//') return true;
+if (v.charAt(0) === '/') return true;
+var m = /^([a-zA-Z][a-zA-Z0-9+.\-]*):/.exec(v);
+if (m) {
+var scheme = m[1].toLowerCase();
+return scheme === 'http' || scheme === 'https' || scheme === 'mailto' || scheme === 'tel';
+}
+return true;
+}
+function isSafeSvgAnchorUrl(raw) {
+if (!isSafeUrl(raw)) return false;
+var v = raw.trim();
+if (v.charAt(0) === '#') return true;
+return /^[a-zA-Z][a-zA-Z0-9+.\-]*:/.test(v);
+}
+function isWsChar(c) {
+return c === ' ' || c === '\t' || c === '\n' || c === '\r' || c === '\f';
+}
+function isDigit(c) { return c >= '0' && c <= '9'; }
+function attrLimited(el, name) {
+var v = el.getAttribute(name);
+if (v === null) return null;
+if (v.length > CSS_LIMITS.value) return null;
+return v;
+}
+function parseSrcset(input) {
+var out = [];
+var i = 0, n = input.length;
+while (i < n) {
+while (i < n && (isWsChar(input.charAt(i)) || input.charAt(i) === ',')) i++;
+if (i >= n) break;
+var start = i;
+var isData = input.substr(i, 5).toLowerCase() === 'data:';
+while (i < n && !isWsChar(input.charAt(i)) && (isData || input.charAt(i) !== ',')) i++;
+var url = input.slice(start, i);
+if (i < n && input.charAt(i) === ',') {
+i++;
+if (url) out.push({ url: url, desc: '' });
+continue;
+}
+var dStart = i;
+while (i < n && input.charAt(i) !== ',') i++;
+var desc = input.slice(dStart, i).trim().replace(/\s+/g, ' ');
+if (i < n) i++;
+if (url) out.push({ url: url, desc: desc });
+}
+return out;
+}
+function cleanSrcset(value) {
+var parts = parseSrcset(value);
+var res = [];
+for (var i = 0; i < parts.length; i++) {
+if (!isSafeUrl(parts[i].url)) continue;
+var d = parts[i].desc;
+if (d) {
+var m = /^([0-9]+(?:\.[0-9]+)?)([wx])$/.exec(d);
+if (!m) continue;
+var num = parseFloat(m[1]);
+if (!(num > 0)) continue;
+if (m[2] === 'w' && m[1].indexOf('.') !== -1) continue;
+}
+res.push(d ? parts[i].url + ' ' + d : parts[i].url);
+}
+return res.join(', ');
+}
+/* ======================================================================
+*  ОБЩИЙ ЧИСЛОВОЙ СКАНЕР
+* ==================================================================== */
+function scanNumber(text, i, allowUnits) {
+var n = text.length, start = i;
+var c = text.charAt(i);
+if (c === '+' || c === '-') i++;
+var intDigits = 0;
+while (i < n && isDigit(text.charAt(i))) { i++; intDigits++; }
+var fracDigits = 0;
+if (text.charAt(i) === '.') {
+i++;
+while (i < n && isDigit(text.charAt(i))) { i++; fracDigits++; }
+if (!fracDigits) return null;
+}
+if (!intDigits && !fracDigits) return null;
+var e = text.charAt(i);
+if (e === 'e' || e === 'E') {
+i++;
+var s = text.charAt(i);
+if (s === '+' || s === '-') i++;
+var expDigits = 0;
+while (i < n && isDigit(text.charAt(i))) { i++; expDigits++; }
+if (!expDigits) return null;
+}
+var numEnd = i;
+var unit = '';
+if (allowUnits) {
+var us = i;
+while (i < n && /[a-zA-Z%]/.test(text.charAt(i))) i++;
+unit = text.slice(us, i).toLowerCase();
+if (unit && SVG_UNITS.indexOf(unit) === -1) return null;
+}
+var value = parseFloat(text.slice(start, numEnd));
+if (!isFinite(value)) return null;
+return { value: value, end: i, unit: unit };
+}
+function fullNumber(raw, allowUnits) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var r = scanNumber(v, 0, allowUnits);
+if (!r || r.end !== v.length) return null;
+return r;
+}
+function scanNumberList(v, allowUnits, minCount, maxCount, nonNeg) {
+var out = [], i = 0, n = v.length;
+while (i < n) {
+while (i < n && (isWsChar(v.charAt(i)) || v.charAt(i) === ',')) i++;
+if (i >= n) break;
+var s = i;
+var r = scanNumber(v, i, allowUnits);
+if (!r) return null;
+if (nonNeg && r.value < 0) return null;
+out.push(v.slice(s, r.end));
+i = r.end;
+if (out.length > maxCount) return null;
+if (i < n && !isWsChar(v.charAt(i)) && v.charAt(i) !== ',') return null;
+}
+if (out.length < minCount) return null;
+return out;
+}
+/* ======================================================================
+*  САНИТАЙЗЕРЫ SVG
+* ==================================================================== */
+function canonCurrentColor(s) {
+return s.replace(/currentcolor/gi, 'currentColor');
+}
+function sanitizeSvgPaintValue(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var lower = v.toLowerCase();
+if (/[\\<>{};]/.test(v)) return null;
+if (lower.indexOf('/*') !== -1) return null;
+if (lower.indexOf('javascript:') !== -1) return null;
+if (lower.indexOf('vbscript:') !== -1) return null;
+if (lower.indexOf('data:') !== -1) return null;
+if (lower.indexOf('expression') !== -1) return null;
+if (lower.indexOf('@import') !== -1) return null;
+if (lower.indexOf('behavior') !== -1) return null;
+var out = '';
+var lastIndex = 0;
+var urlRe = /url\s*\(\s*([^)]*?)\s*\)/gi;
+var m;
+while ((m = urlRe.exec(v)) !== null) {
+out += canonCurrentColor(v.slice(lastIndex, m.index));
+var inner = m[1].replace(/^['"]|['"]$/g, '').trim();
+if (!/^#[A-Za-z0-9_\-:.]+$/.test(inner)) return null;
+out += 'url(#' + inner.slice(1) + ')';
+lastIndex = m.index + m[0].length;
+}
+out += canonCurrentColor(v.slice(lastIndex));
+var stripped = out.replace(/url\([^)]*\)/gi, '');
+if (!/^[a-zA-Z0-9#.,%\s\-\/()+]*$/.test(stripped)) return null;
+var funcRe = /([a-zA-Z][a-zA-Z0-9\-]*)\s*\(/g;
+var fn;
+while ((fn = funcRe.exec(stripped)) !== null) {
+if (SVG_COLOR_FUNCS.indexOf(fn[1].toLowerCase()) === -1) return null;
+}
+return out.trim();
+}
+function sanitizeSvgRefValue(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var lower = v.toLowerCase();
+if (lower === 'none' || lower === 'inherit' || lower === 'initial') return lower;
+var out = '';
+var lastIndex = 0;
+var found = 0;
+var urlRe = /url\s*\(\s*['"]?#([A-Za-z0-9_\-:.]+)['"]?\s*\)/gi;
+var m;
+while ((m = urlRe.exec(v)) !== null) {
+if (v.slice(lastIndex, m.index).replace(/\s+/g, '') !== '') return null;
+out += (out ? ' ' : '') + 'url(#' + m[1] + ')';
+found++;
+lastIndex = m.index + m[0].length;
+}
+if (found === 0) return null;
+if (v.slice(lastIndex).replace(/\s+/g, '') !== '') return null;
+return out;
+}
+function sanitizeSvgOpacity(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var pct = v.charAt(v.length - 1) === '%';
+var body = pct ? v.slice(0, -1) : v;
+var r = fullNumber(body, false);
+if (!r) return null;
+if (r.value < 0) return null;
+if (pct ? r.value > 100 : r.value > 1) return null;
+return v;
+}
+function sanitizeSvgLength(raw) {
+var r = fullNumber(raw, true);
+return r ? raw.trim() : null;
+}
+function sanitizeSvgLengthNonNeg(raw) {
+var r = fullNumber(raw, true);
+if (!r || r.value < 0) return null;
+return raw.trim();
+}
+function sanitizeSvgNumber(raw) {
+var r = fullNumber(raw, false);
+return r ? raw.trim() : null;
+}
+function sanitizeSvgNumberMin(raw, lo) {
+var r = fullNumber(raw, false);
+if (!r || r.value < lo) return null;
+return raw.trim();
+}
+function sanitizeSvgIntRange(raw, lo, hi) {
+var r = fullNumber(raw, false);
+if (!r) return null;
+if (r.value !== Math.floor(r.value)) return null;
+if (r.value < lo || r.value > hi) return null;
+return raw.trim();
+}
+function sanitizeSvgNumberList(raw, min, max, nonNeg) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = scanNumberList(v, false, min, max, nonNeg);
+if (!parts) return null;
+return parts.join(' ');
+}
+function sanitizeSvgCoordList(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = scanNumberList(v, true, 1, Infinity, false);
+if (!parts) return null;
+return parts.join(' ');
+}
+function sanitizeSvgKeyword(raw, allowed) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim().toLowerCase();
+if (allowed.indexOf(v) === -1) return null;
+return v;
+}
+function sanitizeSvgEnum(raw, allowed) {
+if (typeof raw !== 'string' || !allowed || !allowed.length) return null;
+var v = raw.trim();
+if (allowed.indexOf(v) === -1) return null;
+return v;
+}
+function sanitizeSvgDasharray(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+if (v.toLowerCase() === 'none') return 'none';
+var parts = scanNumberList(v, true, 1, Infinity, false);
+if (!parts) return null;
+return parts.join(' ');
+}
+function sanitizeSvgFontFamily(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+if (/[\\<>{}();:\/@]/.test(v)) return null;
+if (/[\u0000-\u001F\u007F-\u009F]/.test(v)) return null;
+return v;
+}
+function sanitizeSvgFontWeight(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim().toLowerCase();
+if (['normal','bold','bolder','lighter','inherit'].indexOf(v) !== -1) return v;
+if (/^\d{3}$/.test(v)) {
+var n = parseInt(v, 10);
+if (n >= 100 && n <= 900 && n % 100 === 0) return v;
+}
+return null;
+}
+function sanitizeSvgFontSize(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim().toLowerCase();
+if (SVG_FONT_SIZE_WORDS.indexOf(v) !== -1) return v;
+return sanitizeSvgLengthNonNeg(raw);
+}
+function sanitizeSvgPaintOrder(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim().toLowerCase();
+if (!v) return null;
+if (v === 'normal') return v;
+var parts = v.split(/\s+/);
+if (parts.length > 3) return null;
+var seen = new Set();
+for (var i = 0; i < parts.length; i++) {
+if (SVG_PAINT_ORDER_WORDS.indexOf(parts[i]) === -1) return null;
+if (seen.has(parts[i])) return null;
+seen.add(parts[i]);
+}
+return parts.join(' ');
+}
+function sanitizeSvgTextDecoration(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim().toLowerCase();
+if (!v) return null;
+if (v === 'none') return v;
+var parts = v.split(/\s+/);
+var seen = new Set();
+for (var i = 0; i < parts.length; i++) {
+if (SVG_TEXT_DECORATIONS.indexOf(parts[i]) === -1) return null;
+if (seen.has(parts[i])) return null;
+seen.add(parts[i]);
+}
+return parts.join(' ');
+}
+function sanitizeSvgViewBox(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = scanNumberList(v, false, 4, 4, false);
+if (!parts) return null;
+if (parseFloat(parts[2]) < 0 || parseFloat(parts[3]) < 0) return null;
+return parts.join(' ');
+}
+function sanitizeSvgPoints(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = scanNumberList(v, true, 2, Infinity, false);
+if (!parts) return null;
+if (parts.length % 2 !== 0) return null;
+return parts.join(' ');
+}
+function sanitizeSvgOffset(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var pct = v.charAt(v.length - 1) === '%';
+var body = pct ? v.slice(0, -1) : v;
+var r = fullNumber(body, false);
+if (!r) return null;
+if (pct ? r.value > 100 : r.value > 1) return null;
+return v;
+}
+function sanitizeSvgPreserveAspectRatio(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = v.split(/\s+/);
+var out = [], i = 0;
+if (parts[0] === 'defer') { out.push('defer'); i = 1; }
+if (i >= parts.length) return null;
+if (SVG_ALIGN_VALUES.indexOf(parts[i]) === -1) return null;
+out.push(parts[i]); i++;
+if (i < parts.length) {
+if (parts[i] !== 'meet' && parts[i] !== 'slice') return null;
+out.push(parts[i]); i++;
+}
+if (i !== parts.length) return null;
+return out.join(' ');
+}
+function sanitizeSvgOrient(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var low = v.toLowerCase();
+if (low === 'auto' || low === 'auto-start-reverse') return low;
+var hasDeg = /deg$/i.test(v);
+var body = hasDeg ? v.slice(0, -3) : v;
+var r = fullNumber(body, false);
+if (!r) return null;
+return hasDeg ? body.trim() + 'deg' : body.trim();
+}
+function sanitizeSvgPath(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var i = 0, n = v.length, sawCmd = false, first = true;
+while (i < n) {
+var c = v.charAt(i);
+if (isWsChar(c) || c === ',') { i++; continue; }
+if ('MLHVCSQTAZmlhvcsqtaz'.indexOf(c) !== -1) {
+if (first && c !== 'M' && c !== 'm') return null;
+first = false; sawCmd = true; i++; continue;
+}
+if (first) return null;
+first = false;
+var r = scanNumber(v, i, false);
+if (!r) return null;
+i = r.end;
+}
+if (!sawCmd) return null;
+return v;
+}
+function sanitizeSvgTransform(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var i = 0, n = v.length, out = [];
+while (i < n) {
+while (i < n && (isWsChar(v.charAt(i)) || v.charAt(i) === ',')) i++;
+if (i >= n) break;
+var s = i;
+while (i < n && /[a-zA-Z]/.test(v.charAt(i))) i++;
+var name = v.slice(s, i).toLowerCase();
+var arity = SVG_TRANSFORM_ARITY[name];
+if (!arity) return null;
+while (i < n && isWsChar(v.charAt(i))) i++;
+if (v.charAt(i) !== '(') return null;
+i++;
+var args = [];
+while (true) {
+while (i < n && (isWsChar(v.charAt(i)) || v.charAt(i) === ',')) i++;
+if (i >= n) return null;
+if (v.charAt(i) === ')') { i++; break; }
+var ns = i;
+var r = scanNumber(v, i, false);
+if (!r) return null;
+args.push(v.slice(ns, r.end));
+i = r.end;
+if (args.length > arity[1]) return null;
+if (i < n && !isWsChar(v.charAt(i)) && v.charAt(i) !== ',' && v.charAt(i) !== ')') return null;
+}
+if (args.length < arity[0]) return null;
+out.push(SVG_TRANSFORM_CANON[name] + '(' + args.join(' ') + ')');
+}
+if (!out.length) return null;
+return out.join(' ');
+}
+function sanitizeSvgFilterName(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+if (SVG_FILTER_INPUT_KEYWORDS.indexOf(v) !== -1) return v;
+if (!/^[A-Za-z0-9_.:\-]+$/.test(v)) return null;
+return v;
+}
+function sanitizeAriaLabel(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ');
+v = normalizeText(v);
+if (!v) return null;
+var cp = Array.from(v);
+if (cp.length > ARIA_LABEL_MAX) v = cp.slice(0, ARIA_LABEL_MAX).join('').replace(/\s+$/, '');
+return v || null;
+}
+/* ======================================================================
+*  ТАБЛИЦА «АТРИБУТ → САНИТАЙЗЕР» ДЛЯ SVG
+* ==================================================================== */
+function sanitizeSvgAttr(name, value, tag) {
+var t = tag ? String(tag).toLowerCase() : '';
+switch (name) {
+case 'fill':
+case 'stroke':
+case 'color':
+case 'stop-color':
+case 'flood-color':
+return sanitizeSvgPaintValue(value);
+case 'fill-opacity':
+case 'stroke-opacity':
+case 'opacity':
+case 'stop-opacity':
+case 'flood-opacity':
+return sanitizeSvgOpacity(value);
+case 'fill-rule':
+case 'clip-rule':
+return sanitizeSvgKeyword(value, ['nonzero','evenodd','inherit']);
+case 'stroke-linecap':
+return sanitizeSvgKeyword(value, ['butt','round','square','inherit']);
+case 'stroke-linejoin':
+return sanitizeSvgKeyword(value, ['miter','round','bevel','inherit']);
+case 'text-anchor':
+return sanitizeSvgKeyword(value, ['start','middle','end','inherit']);
+case 'dominant-baseline':
+return sanitizeSvgKeyword(value, [
+'auto','middle','hanging','alphabetic','ideographic',
+'text-top','text-bottom','central','mathematical','inherit'
+]);
+case 'font-style':
+return sanitizeSvgKeyword(value, ['normal','italic','oblique','inherit']);
+case 'direction':
+return sanitizeSvgKeyword(value, ['ltr','rtl']);
+case 'writing-mode':
+return sanitizeSvgKeyword(value, SVG_WRITING_MODES);
+case 'vector-effect':
+return sanitizeSvgKeyword(value, SVG_VECTOR_EFFECTS);
+case 'clip-path':
+case 'mask':
+case 'filter':
+case 'marker':
+case 'marker-start':
+case 'marker-mid':
+case 'marker-end':
+return sanitizeSvgRefValue(value);
+case 'd':
+return sanitizeSvgPath(value);
+case 'points':
+return sanitizeSvgPoints(value);
+case 'viewBox':
+return sanitizeSvgViewBox(value);
+case 'preserveAspectRatio':
+return sanitizeSvgPreserveAspectRatio(value);
+case 'transform':
+case 'gradientTransform':
+case 'patternTransform':
+return sanitizeSvgTransform(value);
+case 'x':
+case 'y':
+return sanitizeSvgCoordList(value);
+case 'dx':
+case 'dy':
+if (t === 'feoffset' || t === 'fedropshadow') return sanitizeSvgNumber(value);
+return sanitizeSvgCoordList(value);
+case 'x1':
+case 'y1':
+case 'x2':
+case 'y2':
+case 'cx':
+case 'cy':
+case 'fx':
+case 'fy':
+case 'refX':
+case 'refY':
+return sanitizeSvgLength(value);
+case 'r':
+case 'fr':
+case 'markerWidth':
+case 'markerHeight':
+case 'stroke-width':
+return sanitizeSvgLengthNonNeg(value);
+case 'rx':
+case 'ry':
+case 'width':
+case 'height':
+if (String(value).trim().toLowerCase() === 'auto') return 'auto';
+return sanitizeSvgLengthNonNeg(value);
+case 'offset':
+return sanitizeSvgOffset(value);
+case 'font-family':
+return sanitizeSvgFontFamily(value);
+case 'font-weight':
+return sanitizeSvgFontWeight(value);
+case 'font-size':
+return sanitizeSvgFontSize(value);
+case 'stroke-dasharray':
+return sanitizeSvgDasharray(value);
+case 'stroke-dashoffset':
+return sanitizeSvgLength(value);
+case 'letter-spacing':
+case 'word-spacing':
+if (String(value).trim().toLowerCase() === 'normal') return 'normal';
+return sanitizeSvgLength(value);
+case 'stroke-miterlimit':
+return sanitizeSvgNumberMin(value, 1);
+case 'paint-order':
+return sanitizeSvgPaintOrder(value);
+case 'text-decoration':
+return sanitizeSvgTextDecoration(value);
+case 'gradientUnits':
+case 'patternUnits':
+case 'clipPathUnits':
+case 'maskUnits':
+case 'maskContentUnits':
+case 'patternContentUnits':
+case 'primitiveUnits':
+return sanitizeSvgEnum(value, SVG_COORD_UNITS);
+case 'markerUnits':
+return sanitizeSvgEnum(value, ['strokeWidth','userSpaceOnUse']);
+case 'spreadMethod':
+return sanitizeSvgEnum(value, ['pad','reflect','repeat']);
+case 'orient':
+return sanitizeSvgOrient(value);
+case 'stdDeviation':
+case 'radius':
+case 'baseFrequency':
+return sanitizeSvgNumberList(value, 1, 2, true);
+case 'numOctaves':
+return sanitizeSvgIntRange(value, 0, 20);
+case 'seed':
+case 'scale':
+case 'k1':
+case 'k2':
+case 'k3':
+case 'k4':
+case 'slope':
+case 'intercept':
+case 'amplitude':
+case 'exponent':
+return sanitizeSvgNumber(value);
+case 'values':
+return sanitizeSvgNumberList(value, 1, 20, false);
+case 'tableValues':
+return sanitizeSvgNumberList(value, 1, 256, false);
+case 'type':
+return sanitizeSvgEnum(value, SVG_FILTER_TYPE[t]);
+case 'operator':
+return sanitizeSvgEnum(value, SVG_FILTER_OPERATOR[t]);
+case 'mode':
+return t === 'feblend' ? sanitizeSvgEnum(value, SVG_BLEND_MODES) : null;
+case 'edgeMode':
+return sanitizeSvgEnum(value, SVG_EDGE_MODES);
+case 'stitchTiles':
+return t === 'feturbulence' ? sanitizeSvgEnum(value, ['stitch','noStitch']) : null;
+case 'xChannelSelector':
+case 'yChannelSelector':
+return t === 'fedisplacementmap' ? sanitizeSvgEnum(value, ['R','G','B','A']) : null;
+case 'color-interpolation-filters':
+return sanitizeSvgEnum(value, ['auto','sRGB','linearRGB']);
+case 'in':
+case 'in2':
+case 'result':
+return sanitizeSvgFilterName(value);
+default:
+return null;
+}
+}
+/* ======================================================================
+*  САНИТАЙЗЕРЫ HTML
+* ==================================================================== */
+function sanitizeHtmlText(raw, maxCp) {
+if (typeof raw !== 'string') return null;
+var v = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ');
+v = normalizeText(v);
+if (!v) return null;
+var cp = Array.from(v);
+if (cp.length > maxCp) v = cp.slice(0, maxCp).join('').replace(/\s+$/, '');
+return v || null;
+}
+function sanitizeHtmlPlain(raw, maxLen) {
+if (typeof raw !== 'string') return null;
+var v = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim();
+if (v.length > maxLen) return null;
+return v;
+}
+function sanitizeHtmlInt(raw, lo, hi) {
+var r = fullNumber(raw, false);
+if (!r || r.value !== Math.floor(r.value) || r.value < lo || r.value > hi) return null;
+return String(r.value);
+}
+function sanitizeLangValue(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+return LANG_RE.test(v) ? v : null;
+}
+function copyLangDir(src, out) {
+var l = sanitizeLangValue(attrLimited(src, 'lang'));
+if (l !== null) out.setAttribute('lang', l);
+var d = sanitizeSvgKeyword(attrLimited(src, 'dir'), ['ltr','rtl','auto']);
+if (d !== null) out.setAttribute('dir', d);
+}
+function sanitizeRel(raw) {
+if (typeof raw !== 'string') return null;
+var parts = raw.trim().toLowerCase().split(/\s+/);
+var out = [], seen = new Set();
+for (var i = 0; i < parts.length; i++) {
+var p = parts[i];
+if (!p) continue;
+if (REL_TOKENS.indexOf(p) === -1) return null;
+if (!seen.has(p)) { seen.add(p); out.push(p); }
+}
+return out.length ? out.join(' ') : null;
+}
+function sanitizeHeaders(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = v.split(/\s+/);
+if (parts.length > 100) return null;
+var out = [], seen = new Set();
+for (var i = 0; i < parts.length; i++) {
+if (!/^[A-Za-z0-9_\-:.]+$/.test(parts[i])) return null;
+if (!seen.has(parts[i])) { seen.add(parts[i]); out.push(parts[i]); }
+}
+return out.join(' ');
+}
+function sanitizeMime(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, '').trim();
+if (!v || v.length > 200) return null;
+if (/[<>"'\\]/.test(v)) return null;
+return v;
+}
+function sanitizeMediaQuery(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, ' ').trim();
+if (!v || v.length > CSS_LIMITS.value) return null;
+if (/[\\<>{}"']/.test(v)) return null;
+return v;
+}
+function sanitizeSizes(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v || v.length > CSS_LIMITS.value) return null;
+if (/[\\<>{};"']/.test(v)) return null;
+if (v.toLowerCase() === 'auto') return 'auto';
+var parts = v.split(',');
+var out = [];
+for (var i = 0; i < parts.length; i++) {
+var p = parts[i].trim();
+if (!p) return null;
+var m = /^(\([^()]*\))\s*(.+)$/.exec(p);
+var cond = null, len = p;
+if (m) {
+cond = m[1];
+if (!/^\([a-zA-Z0-9\s\-:.%\/]+\)$/.test(cond)) return null;
+len = m[2].trim();
+}
+var ok = sanitizeSvgLengthNonNeg(len);
+if (ok === null) return null;
+out.push(cond ? cond + ' ' + ok : ok);
+}
+return out.length ? out.join(', ') : null;
+}
+function sanitizeHtmlAttr(tag, name, raw) {
+switch (name) {
+case 'colspan': return sanitizeHtmlInt(raw, 1, 1000);
+case 'rowspan': return sanitizeHtmlInt(raw, 0, 65534);
+case 'span': return sanitizeHtmlInt(raw, 1, 1000);
+case 'start': return sanitizeHtmlInt(raw, -1000000, 1000000);
+case 'scope': return sanitizeSvgEnum(raw, SCOPE_VALUES);
+case 'type':
+if (tag === 'ol') return sanitizeSvgEnum(raw, OL_TYPES);
+return null;
+case 'open':
+case 'reversed': return '';
+case 'datetime': return sanitizeHtmlPlain(raw, 100);
+case 'title':
+case 'abbr': return sanitizeHtmlText(raw, HTML_TEXT_MAX);
+case 'value': return sanitizeHtmlPlain(raw, CSS_LIMITS.value);
+case 'media': return sanitizeMediaQuery(raw);
+case 'sizes': return sanitizeSizes(raw);
+case 'loading': return sanitizeSvgKeyword(raw, LOADING_VALUES);
+case 'decoding': return sanitizeSvgKeyword(raw, DECODING_VALUES);
+case 'hreflang': return sanitizeLangValue(raw);
+case 'rel': return sanitizeRel(raw);
+default: return null;
+}
+}
+/* ======================================================================
+*  САНИТАЙЗЕРЫ MATHML
+* ==================================================================== */
+function sanitizeMathTokenList(raw, allowed, max) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = v.split(/\s+/);
+if (parts.length > max) return null;
+for (var i = 0; i < parts.length; i++) {
+if (allowed.indexOf(parts[i]) === -1) return null;
+}
+return parts.join(' ');
+}
+function sanitizeMathLengthList(raw, min, max) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = v.split(/\s+/);
+if (parts.length < min || parts.length > max) return null;
+var out = [];
+for (var i = 0; i < parts.length; i++) {
+var c = sanitizeSvgLength(parts[i]);
+if (c === null) return null;
+out.push(c);
+}
+return out.join(' ');
+}
+function sanitizeMathColumnWidth(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.trim();
+if (!v) return null;
+var parts = v.split(/\s+/);
+if (parts.length > 200) return null;
+var out = [];
+for (var i = 0; i < parts.length; i++) {
+var p = parts[i];
+if (MATH_COLUMN_WIDTH_WORDS.indexOf(p) !== -1) { out.push(p); continue; }
+var c = sanitizeSvgLength(p);
+if (c === null) return null;
+out.push(c);
+}
+return out.join(' ');
+}
+function sanitizeMathQuote(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
+if (Array.from(v).length > 2) return null;
+return v;
+}
+function sanitizeMathAttr(name, value, tag) {
+switch (name) {
+case 'mathcolor':
+case 'mathbackground':
+return sanitizeSvgPaintValue(value);
+case 'mathsize':
+var w = String(value).trim().toLowerCase();
+if (MATH_SIZE_WORDS.indexOf(w) !== -1) return w;
+var r = fullNumber(value, true);
+if (!r || r.value < 0 || r.value > 10000) return null;
+return String(value).trim();
+case 'mathvariant':
+return sanitizeSvgEnum(value, MATH_VARIANTS);
+case 'display':
+return sanitizeSvgEnum(value, ['block','inline']);
+case 'displaystyle':
+case 'fence':
+case 'separator':
+case 'stretchy':
+case 'largeop':
+case 'movablelimits':
+case 'symmetric':
+case 'bevelled':
+case 'accent':
+case 'accentunder':
+case 'equalrows':
+case 'equalcolumns':
+return sanitizeSvgEnum(value, ['true','false']);
+case 'scriptlevel':
+return sanitizeSvgIntRange(value, -6, 6);
+case 'form':
+return sanitizeSvgEnum(value, MATH_MO_FORM);
+case 'linebreak':
+return sanitizeSvgEnum(value, MATH_LINEBREAK);
+case 'width':
+case 'height':
+case 'depth':
+case 'lspace':
+case 'rspace':
+case 'voffset':
+case 'linethickness':
+return sanitizeSvgLength(value);
+case 'minsize':
+case 'maxsize':
+return sanitizeSvgLengthNonNeg(value);
+case 'alttext':
+return sanitizeAriaLabel(value);
+case 'notation':
+return sanitizeMathTokenList(value, MENCLOSE_NOTATIONS, 20);
+case 'lquote':
+case 'rquote':
+return sanitizeMathQuote(value);
+case 'columnalign':
+return sanitizeMathTokenList(value, MATH_COLUMN_ALIGN, 200);
+case 'rowalign':
+return sanitizeMathTokenList(value, MATH_ROW_ALIGN, 200);
+case 'columnlines':
+case 'rowlines':
+return sanitizeMathTokenList(value, MATH_LINES, 200);
+case 'columnspacing':
+case 'rowspacing':
+return sanitizeMathLengthList(value, 1, 200);
+case 'columnwidth':
+return sanitizeMathColumnWidth(value);
+case 'frame':
+return sanitizeSvgEnum(value, MATH_FRAME);
+case 'framespacing':
+return sanitizeMathLengthList(value, 2, 2);
+default:
+return null;
+}
+}
+/* ======================================================================
+*  ПОСИМВОЛЬНЫЙ РАЗБОР CSS
+* ==================================================================== */
+function cssSkipString(text, i) {
+var q = text.charAt(i);
+var n = text.length;
+i++;
+while (i < n) {
+var c = text.charAt(i);
+if (c === '\\') { i += 2; continue; }
+if (c === q) return i + 1;
+i++;
+}
+return -1;
+}
+function cssStripComments(text) {
+var parts = [];
+var i = 0, last = 0, n = text.length;
+while (i < n) {
+if (text.charAt(i) === '/' && text.charAt(i + 1) === '*') {
+parts.push(text.slice(last, i));
+var end = text.indexOf('*/', i + 2);
+if (end === -1) return parts.join('');
+i = end + 2;
+last = i;
+continue;
+}
+i++;
+}
+parts.push(text.slice(last));
+return parts.join('');
+}
+function cssSplitDeclaration(raw) {
+var depth = 0, i = 0, n = raw.length;
+while (i < n) {
+var c = raw.charAt(i);
+if (c === '"' || c === "'") {
+var j = cssSkipString(raw, i);
+if (j < 0) return null;
+i = j; continue;
+}
+if (c === '(') { depth++; i++; continue; }
+if (c === ')') { if (depth > 0) depth--; i++; continue; }
+if (c === ':' && depth === 0) return [raw.slice(0, i), raw.slice(i + 1)];
+i++;
+}
+return null;
+}
+function extractVarFallback(value) {
+var head = /^var\s*\(\s*(--[A-Za-z0-9_\-]+)\s*,/i.exec(value);
+if (!head) return null;
+var i = head[0].length, n = value.length, depth = 1, start = i;
+while (i < n) {
+var c = value.charAt(i);
+if (c === '"' || c === "'") {
+var j = cssSkipString(value, i);
+if (j < 0) return null;
+i = j; continue;
+}
+if (c === '\\') return null;
+if (c === '(') { depth++; i++; continue; }
+if (c === ')') { depth--; if (depth === 0) break; i++; continue; }
+i++;
+}
+if (depth !== 0) return null;
+if (value.slice(i + 1).trim() !== '') return null;
+var fallback = value.slice(start, i).trim();
+if (!fallback) return null;
+if (/var\s*\(/i.test(fallback)) return null;
+return fallback;
+}
+function cssNormalizeDeclaration(raw) {
+var pair = cssSplitDeclaration(raw);
+if (!pair) return null;
+var name = pair[0].trim().toLowerCase();
+var value = pair[1].trim();
+if (!name || !value) return null;
+if (value.length > CSS_LIMITS.value) return null;
+var imp = /!\s*important\s*$/i.exec(value);
+if (imp) value = value.slice(0, imp.index).trim();
+if (!value) return null;
+if (!SVG_STYLE_PROP_SET.has(name) && !SVG_SERVICE_PROPS.has(name)) return null;
+if (/var\s*\(/i.test(value)) {
+var fb = extractVarFallback(value);
+if (fb === null) return null;
+value = fb;
+}
+if (CSS_WIDE_KEYWORDS.has(value.toLowerCase())) return null;
+var cleaned;
+if (name === 'display') cleaned = sanitizeSvgKeyword(value, SVG_DISPLAY_VALUES);
+else if (name === 'visibility') cleaned = sanitizeSvgKeyword(value, SVG_VISIBILITY_VALUES);
+else cleaned = sanitizeSvgAttr(name, value, '');
+if (cleaned === null) return null;
+return { name: name, value: cleaned };
+}
+function parseSvgSelectorList(raw) {
+var v = String(raw).trim();
+if (!v) return null;
+var parts = [], i = 0, n = v.length, start = 0, depth = 0;
+while (i < n) {
+var c = v.charAt(i);
+if (c === '"' || c === "'") {
+var j = cssSkipString(v, i);
+if (j < 0) return null;
+i = j; continue;
+}
+if (c === '(') { depth++; i++; continue; }
+if (c === ')') { if (depth > 0) depth--; i++; continue; }
+if (c === ',' && depth === 0) { parts.push(v.slice(start, i)); start = i + 1; }
+i++;
+}
+parts.push(v.slice(start));
+var out = [];
+for (var k = 0; k < parts.length; k++) {
+var p = parts[k].trim();
+if (!p) return null;
+var m = /^([.#])([A-Za-z0-9_\-]+)$/.exec(p);
+if (m) { out.push({ kind: m[1] === '.' ? 'class' : 'id', name: m[2] }); continue; }
+if (/^[A-Za-z]+$/.test(p)) {
+var canon = SVG_TAG_MAP.get(p.toLowerCase());
+if (canon) { out.push({ kind: 'tag', name: canon.toLowerCase() }); continue; }
+}
+return null;
+}
+return out.length ? out : null;
+}
+function cssParseBlock(rawText, scopeSvg, rules, budget) {
+if (budget.rules >= CSS_LIMITS.rules) return;
+var text = cssStripComments(
+String(rawText).replace(/<!\[CDATA\[/g, '').replace(/\]\]>/g, '')
+);
+var n = text.length;
+var i = 0, start = 0, paren = 0, brace = 0;
+var inDecls = false, sels = null, decls = [], seen = 0;
+function flush(raw) {
+if (!sels || seen >= CSS_LIMITS.decls) return;
+seen++;
+var d = cssNormalizeDeclaration(raw);
+if (d) decls.push({ name: d.name, value: d.value, order: decls.length });
+}
+while (i < n) {
+var c = text.charAt(i);
+if (c === '"' || c === "'") {
+var j = cssSkipString(text, i);
+if (j < 0) return;
+i = j; continue;
+}
+if (c === '(') { paren++; i++; continue; }
+if (c === ')') { if (paren > 0) paren--; i++; continue; }
+if (paren > 0) { i++; continue; }
+if (c === '{') {
+if (!inDecls) {
+if (budget.rules >= CSS_LIMITS.rules) return;
+budget.rules++;
+sels = parseSvgSelectorList(text.slice(start, i));
+inDecls = true; brace = 1; decls = []; seen = 0;
+} else {
+brace++;
+}
+start = i + 1; i++; continue;
+}
+if (c === '}') {
+if (inDecls) {
+brace--;
+if (brace === 0) {
+flush(text.slice(start, i));
+if (sels && decls.length) {
+rules.push({
+scopeSvg: scopeSvg, selectors: sels,
+order: rules.length, decls: decls
+});
+}
+inDecls = false; sels = null; decls = [];
+}
+}
+start = i + 1; i++; continue;
+}
+if (c === ';') {
+if (inDecls) flush(text.slice(start, i));
+start = i + 1; i++; continue;
+}
+i++;
+}
+}
+function parseInlineStyle(raw) {
+var decls = [];
+if (typeof raw !== 'string' || !raw) return decls;
+if (raw.length > CSS_LIMITS.value) return decls;
+var n = raw.length, i = 0, start = 0, paren = 0, seen = 0;
+while (i < n) {
+var c = raw.charAt(i);
+if (c === '"' || c === "'") {
+var j = cssSkipString(raw, i);
+if (j < 0) return decls;
+i = j; continue;
+}
+if (c === '(') { paren++; i++; continue; }
+if (c === ')') { if (paren > 0) paren--; i++; continue; }
+if (c === ';' && paren === 0) {
+if (seen >= CSS_LIMITS.decls) return decls;
+seen++;
+var d = cssNormalizeDeclaration(raw.slice(start, i));
+if (d) decls.push({ name: d.name, value: d.value, order: decls.length });
+start = i + 1;
+}
+i++;
+}
+if (seen < CSS_LIMITS.decls) {
+var t = cssNormalizeDeclaration(raw.slice(start));
+if (t) decls.push({ name: t.name, value: t.value, order: decls.length });
+}
+return decls;
+}
+function cascadeSvgValues(rules, inline, direct, props) {
+var vals = Object.create(null);
+var want = new Set(props);
+var i;
+function applyDecls(decls) {
+for (var k = 0; k < decls.length; k++) {
+var d = decls[k];
+if (want.has(d.name)) vals[d.name] = d.value;
+}
+}
+for (i = 0; i < props.length; i++) {
+var p = props[i];
+if (direct[p] != null) vals[p] = direct[p];
+}
+for (i = 0; i < rules.tagRules.length; i++) applyDecls(rules.tagRules[i].decls);
+for (i = 0; i < rules.classRules.length; i++) applyDecls(rules.classRules[i].decls);
+for (i = 0; i < rules.idRules.length; i++) applyDecls(rules.idRules[i].decls);
+applyDecls(inline);
+return vals;
+}
+/* ======================================================================
+*  ПРЕДВАРИТЕЛЬНОЕ ПРЕОБРАЗОВАНИЕ .txt / .md → HTML  (порт txt2web)
+*  Чистая функция: состояние EdHtml не читает, возвращает либо полный
+*  HTML-документ, либо null. Промежуточный HTML затем проходит через
+*  тот же конвейер convert(), что и обычный .html.
+* ==================================================================== */
+function applyStrongMarks(s) {
+return String(s).replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, '<strong>$1</strong>');
+}
+function splitTextBlocks(text) {
+return String(text).replace(/^\uFEFF/, '')
+.split(/\r?\n[ \t]*\r?\n/)
+.map(function (b) { return b.replace(/^\s+|\s+$/g, ''); })
+.filter(Boolean);
+}
+function parseTextHeading(line) {
+var m = /^(#{1,6})[ \t]+(\S.*)$/.exec(line);
+return m ? { level: m[1].length, text: m[2].trim() } : null;
+}
+function textToHtml(text, sourceName, opts) {
+opts = opts || {};
+var convertStrong = opts.convertStrong !== false;
+var blocks = splitTextBlocks(text);
+if (!blocks.length) return null;
+var first = blocks[0];
+var firstSingle = first.indexOf('\n') === -1;
+var firstH = firstSingle ? parseTextHeading(first) : null;
+var title = '', start = 0;
+if (firstH) {
+title = firstH.text; start = 1;
+} else if (firstSingle && first.length <= 120) {
+title = first; start = 1;
+} else if (sourceName) {
+title = sourceName.replace(/\.[^.]+$/, '').replace(/_/g, ' ').trim();
+}
+if (!title) title = 'Статья';
+var parts = [];
+for (var i = start; i < blocks.length; i++) {
+var block = blocks[i];
+var h = block.indexOf('\n') === -1 ? parseTextHeading(block) : null;
+if (h) {
+var lvl = Math.min(Math.max(h.level, 2), 4);
+parts.push('<h' + lvl + '>' + escapeHtml(h.text) + '</h' + lvl + '>');
+continue;
+}
+var inner = escapeHtml(block);
+if (convertStrong) inner = applyStrongMarks(inner);
+inner = inner.replace(/\r?\n/g, '<br>');
+parts.push('<p>' + inner + '</p>');
+}
+var safeTitle = escapeHtml(title);
+return '<!DOCTYPE html>\n' +
+'<html lang="ru">\n' +
+'<head>\n' +
+'<meta charset="utf-8">\n' +
+'<title>' + safeTitle + '</title>\n' +
+'</head>\n' +
+'<body>\n' +
+'<article>\n' +
+'<h1>' + safeTitle + '</h1>\n' +
+parts.join('\n') + '\n' +
+'</article>\n' +
+'</body>\n' +
+'</html>\n';
+}
+/* ======================================================================
+*  ОСНОВНОЙ КОНВЕЙЕР (без изменений с 6.1.0)
+* ==================================================================== */
+var ROOT_SELECTORS = [
+'article',
+'[role="main"]',
+'main',
+'[itemprop="articleBody"]',
+'#post-content-body',
+'#content',
+'.post-content',
+'.article-content',
+'.article-formatted-body'
+];
+function convert(htmlText) {
+var srcDoc;
+try {
+srcDoc = new DOMParser().parseFromString(htmlText, 'text/html');
+} catch (e) {
+throw new Error('HTML не удалось разобрать');
+}
+if (!srcDoc || !srcDoc.documentElement || !srcDoc.body) {
+throw new Error('HTML не удалось разобрать');
+}
+var body = srcDoc.body;
+var state = {
+usedRefs: new Set(),
+candidates: [],
+svgRefs: new Set(),
+svgCandidates: [],
+svgRecords: [],
+svgRules: [],
+svgRuleIndex: new Map(),
+order: 0,
+skip: new Set()
+};
+var root = null;
+for (var si = 0; si < ROOT_SELECTORS.length; si++) {
+var found = body.querySelector(ROOT_SELECTORS[si]);
+if (found) { root = found; break; }
+}
+if (!root) root = body;
+function extractTitleText(el) {
+var clone = el.cloneNode(true);
+var junk = clone.querySelectorAll('script, style, [hidden], [aria-hidden="true"]');
+for (var k = 0; k < junk.length; k++) junk[k].remove();
+var styled = clone.querySelectorAll('[style]');
+for (var s = 0; s < styled.length; s++) {
+var st = (styled[s].getAttribute('style') || '').toLowerCase().replace(/\s+/g, '');
+if (st.indexOf('display:none') !== -1 || st.indexOf('visibility:hidden') !== -1) {
+styled[s].remove();
+}
+}
+return normalizeText(clone.textContent);
+}
+var title = '';
+var titleFromRoot = false;
+var titleH1 = null;
+var rootH1 = root.querySelector('h1');
+if (rootH1) {
+var t1 = extractTitleText(rootH1);
+if (t1) { title = t1; titleFromRoot = true; titleH1 = rootH1; }
+}
+if (!title) {
+var docH1 = srcDoc.querySelector('h1');
+if (docH1) {
+var t2 = extractTitleText(docH1);
+if (t2) title = t2;
+}
+}
+if (!title) {
+var og = srcDoc.querySelector('meta[property="og:title"]');
+if (og) {
+var t3 = normalizeText(og.getAttribute('content') || '');
+if (t3) title = t3;
+}
+}
+if (!title) {
+var t4 = normalizeText(srcDoc.title || '');
+if (t4) title = t4;
+}
+if (title) {
+if (titleFromRoot && titleH1) {
+state.skip.add(titleH1);
+} else {
+var hs = root.querySelectorAll('h1');
+for (var hi = 0; hi < hs.length; hi++) {
+if (extractTitleText(hs[hi]) === title) state.skip.add(hs[hi]);
+}
+}
+}
+var output = document.createElement('div');
+function collectSvgStyleBlocks() {
+var rules = [];
+var budget = { blocks: 0, rules: 0 };
+function takeBlock(el, scopeSvg) {
+var text = el.textContent || '';
+if (text.length > CSS_LIMITS.block) return;
+if (budget.blocks >= CSS_LIMITS.blocks) return;
+budget.blocks++;
+cssParseBlock(text, scopeSvg, rules, budget);
+}
+function walk(node, scopeSvg) {
+var kids = node.childNodes;
+for (var i = 0; i < kids.length; i++) {
+var child = kids[i];
+if (child.nodeType !== 1) continue;
+if (state.skip.has(child)) continue;
+var tag = child.tagName.toLowerCase();
+if (scopeSvg) {
+if (SVG_DELETE.has(tag)) continue;
+if (tag === 'foreignobject') continue;
+if (tag === 'style') { takeBlock(child, scopeSvg); continue; }
+walk(child, tag === 'svg' ? child : scopeSvg);
+} else {
+if (DELETE_TAGS.has(tag)) continue;
+if (tag === 'svg') { walk(child, child); continue; }
+walk(child, null);
+}
+}
+}
+walk(root, null);
+return rules;
+}
+function buildSvgRuleIndex() {
+for (var i = 0; i < state.svgRules.length; i++) {
+var r = state.svgRules[i];
+for (var j = 0; j < r.selectors.length; j++) {
+var s = r.selectors[j];
+var prefix = s.kind === 'id' ? 'i:' : (s.kind === 'class' ? 'c:' : 't:');
+var key = prefix + s.name;
+var arr = state.svgRuleIndex.get(key);
+if (!arr) { arr = []; state.svgRuleIndex.set(key, arr); }
+arr.push(r);
+}
+}
+}
+function byRuleOrder(a, b) { return a.order - b.order; }
+function collectSvgRulesFor(srcEl, scopes) {
+var res = { tagRules: [], classRules: [], idRules: [] };
+if (!state.svgRules.length) return res;
+var best = new Map();
+function consider(arr, rank) {
+if (!arr) return;
+for (var k = 0; k < arr.length; k++) {
+var r = arr[k];
+if (scopes.indexOf(r.scopeSvg) === -1) continue;
+var prev = best.get(r);
+if (prev === undefined || rank > prev) best.set(r, rank);
+}
+}
+var canonTag = SVG_TAG_MAP.get(srcEl.tagName.toLowerCase());
+if (canonTag) consider(state.svgRuleIndex.get('t:' + canonTag.toLowerCase()), 0);
+var raw = attrLimited(srcEl, 'class') || '';
+var list = raw.split(/[ \t\n\r\f]+/);
+var uniq = new Set();
+for (var i = 0; i < list.length; i++) {
+if (!list[i] || uniq.has(list[i])) continue;
+uniq.add(list[i]);
+consider(state.svgRuleIndex.get('c:' + list[i]), 1);
+}
+var id = attrLimited(srcEl, 'id');
+if (id) consider(state.svgRuleIndex.get('i:' + id), 2);
+best.forEach(function (rank, r) {
+if (rank === 0) res.tagRules.push(r);
+else if (rank === 1) res.classRules.push(r);
+else res.idRules.push(r);
+});
+res.tagRules.sort(byRuleOrder);
+res.classRules.sort(byRuleOrder);
+res.idRules.sort(byRuleOrder);
+return res;
+}
+function isHiddenSvg(el, canonicalLower, rules, inline) {
+if (SVG_NON_VISUAL.has(canonicalLower)) return false;
+var direct = Object.create(null);
+var d = sanitizeSvgKeyword(attrLimited(el, 'display'), SVG_DISPLAY_VALUES);
+var v = sanitizeSvgKeyword(attrLimited(el, 'visibility'), SVG_VISIBILITY_VALUES);
+if (d !== null) direct.display = d;
+if (v !== null) direct.visibility = v;
+var vals = cascadeSvgValues(rules, inline, direct, ['display','visibility']);
+return vals.display === 'none' || vals.visibility === 'hidden';
+}
+function processChildren(srcParent, outParent, ctx) {
+var kids = srcParent.childNodes;
+for (var i = 0; i < kids.length; i++) {
+processNode(kids[i], outParent, ctx);
+}
+}
+function processNode(node, outParent, ctx) {
+if (node.nodeType === 3) {
+outParent.appendChild(document.createTextNode(node.nodeValue));
+return;
+}
+if (node.nodeType !== 1) return;
+processElement(node, outParent, ctx);
+}
+function processElement(el, outParent, ctx) {
+if (state.skip.has(el)) return;
+var tag = el.tagName.toLowerCase();
+if (tag === 'source') {
+if (!ctx.allowSource) return;
+} else if (DELETE_TAGS.has(tag)) {
+return;
+}
+if (HTML_TAGS.has(tag)) {
+if (tag === 'svg')  { processSvgRoot(el, outParent);  return; }
+if (tag === 'math') { processMathRoot(el, outParent); return; }
+var out = document.createElement(tag);
+copyHtmlAttributes(el, out, tag);
+outParent.appendChild(out);
+processChildren(el, out, {
+allowSource: tag === 'picture' || tag === 'video' || tag === 'audio'
+});
+return;
+}
+processChildren(el, outParent, { allowSource: false });
+}
+function copyHtmlAttributes(src, out, tag) {
+var idVal = attrLimited(src, 'id');
+if (idVal) {
+state.candidates.push({
+node: out, value: idVal, kind: 'id', order: state.order++
+});
+}
+copyLangDir(src, out);
+if (tag === 'a') {
+var href = attrLimited(src, 'href');
+if (href !== null && isSafeUrl(href)) {
+var h = href.trim();
+out.setAttribute('href', h);
+if (h.charAt(0) === '#') {
+var x = h.slice(1);
+if (x) state.usedRefs.add(x);
+}
+}
+var aTitle = sanitizeHtmlText(attrLimited(src, 'title'), HTML_TEXT_MAX);
+if (aTitle !== null) out.setAttribute('title', aTitle);
+var hl = sanitizeLangValue(attrLimited(src, 'hreflang'));
+if (hl !== null) out.setAttribute('hreflang', hl);
+var rel = sanitizeRel(attrLimited(src, 'rel'));
+if (rel !== null) out.setAttribute('rel', rel);
+var nameVal = attrLimited(src, 'name');
+if (nameVal) {
+state.candidates.push({
+node: out, value: nameVal, kind: 'name', order: state.order++
+});
+}
+return;
+}
+if (tag === 'img') {
+copyImageAttrs(src, out);
+return;
+}
+if (tag === 'source') {
+copyImageAttrs(src, out);
+var st = sanitizeMime(attrLimited(src, 'type'));
+if (st !== null) out.setAttribute('type', st);
+var sm = sanitizeMediaQuery(attrLimited(src, 'media'));
+if (sm !== null) out.setAttribute('media', sm);
+return;
+}
+if (tag === 'video' || tag === 'audio') {
+var vsrc = attrLimited(src, 'src');
+if (vsrc !== null && isSafeUrl(vsrc)) out.setAttribute('src', vsrc.trim());
+var poster = attrLimited(src, 'poster');
+if (poster !== null && isSafeUrl(poster)) out.setAttribute('poster', poster.trim());
+var bools = ['controls', 'loop', 'muted', 'playsinline'];
+for (var b = 0; b < bools.length; b++) {
+if (src.hasAttribute(bools[b])) out.setAttribute(bools[b], '');
+}
+return;
+}
+if (tag === 'track') {
+copyTrackAttrs(src, out);
+return;
+}
+var allowed = ATTRS[tag] || [];
+for (var i = 0; i < allowed.length; i++) {
+var nm = allowed[i];
+var v = attrLimited(src, nm);
+if (v === null) continue;
+if (nm === 'cite') {
+if (isSafeUrl(v)) out.setAttribute(nm, v.trim());
+continue;
+}
+if (nm === 'headers') {
+var hd = sanitizeHeaders(v);
+if (hd !== null) {
+out.setAttribute('headers', hd);
+var ids = hd.split(' ');
+for (var h2 = 0; h2 < ids.length; h2++) state.usedRefs.add(ids[h2]);
+}
+continue;
+}
+var cleaned = sanitizeHtmlAttr(tag, nm, v);
+if (cleaned !== null) out.setAttribute(nm, cleaned);
+}
+}
+function copyImageAttrs(src, out) {
+var srcVal = attrLimited(src, 'src');
+if (!srcVal || !srcVal.trim()) {
+var lazySrc = ['data-src', 'data-original', 'data-lazy-src'];
+for (var i = 0; i < lazySrc.length; i++) {
+var v = attrLimited(src, lazySrc[i]);
+if (v && v.trim()) { srcVal = v; break; }
+}
+}
+if (srcVal && isSafeUrl(srcVal)) out.setAttribute('src', srcVal.trim());
+var srcsetVal = attrLimited(src, 'srcset');
+if (!srcsetVal || !srcsetVal.trim()) {
+var lazySet = ['data-srcset', 'data-lazy-srcset'];
+for (var j = 0; j < lazySet.length; j++) {
+var w = attrLimited(src, lazySet[j]);
+if (w && w.trim()) { srcsetVal = w; break; }
+}
+}
+if (srcsetVal) {
+var cleaned = cleanSrcset(srcsetVal);
+if (cleaned) out.setAttribute('srcset', cleaned);
+}
+var sizes = sanitizeSizes(attrLimited(src, 'sizes'));
+if (sizes !== null) out.setAttribute('sizes', sizes);
+var alt = attrLimited(src, 'alt');
+if (alt !== null) {
+var a = sanitizeHtmlText(alt, ALT_TEXT_MAX);
+out.setAttribute('alt', a === null ? '' : a);
+}
+var title = sanitizeHtmlText(attrLimited(src, 'title'), HTML_TEXT_MAX);
+if (title !== null) out.setAttribute('title', title);
+var wAttr = sanitizeHtmlInt(attrLimited(src, 'width'), 0, 100000);
+if (wAttr !== null) out.setAttribute('width', wAttr);
+var hAttr = sanitizeHtmlInt(attrLimited(src, 'height'), 0, 100000);
+if (hAttr !== null) out.setAttribute('height', hAttr);
+var loading = sanitizeSvgKeyword(attrLimited(src, 'loading'), LOADING_VALUES);
+if (loading !== null) out.setAttribute('loading', loading);
+var decoding = sanitizeSvgKeyword(attrLimited(src, 'decoding'), DECODING_VALUES);
+if (decoding !== null) out.setAttribute('decoding', decoding);
+}
+function copyTrackAttrs(src, out) {
+var s = attrLimited(src, 'src');
+if (s === null || !isSafeUrl(s)) return;
+out.setAttribute('src', s.trim());
+var kind = sanitizeSvgKeyword(attrLimited(src, 'kind'), TRACK_KINDS);
+if (kind !== null) out.setAttribute('kind', kind);
+var sl = sanitizeLangValue(attrLimited(src, 'srclang'));
+if (sl !== null) out.setAttribute('srclang', sl);
+var label = sanitizeHtmlText(attrLimited(src, 'label'), HTML_TEXT_MAX);
+if (label !== null) out.setAttribute('label', label);
+if (src.hasAttribute('default')) out.setAttribute('default', '');
+}
+function processSvgRoot(el, outParent) {
+var scopes = [el];
+var inline = parseInlineStyle(el.getAttribute('style'));
+var rules = collectSvgRulesFor(el, scopes);
+if (isHiddenSvg(el, 'svg', rules, inline)) return;
+var out = document.createElementNS(SVG_NS, 'svg');
+var svgCtx = { usedXlink: false };
+copySvgAttrs(el, out, svgCtx, rules, inline);
+outParent.appendChild(out);
+processSvgChildren(el, out, svgCtx, scopes, false);
+if (svgCtx.usedXlink && !out.hasAttribute('xmlns:xlink')) {
+out.setAttribute('xmlns:xlink', XLINK_NS);
+}
+}
+function copySvgAttrs(src, out, svgCtx, rules, inline) {
+copyLangDir(src, out);
+var direct = Object.create(null);
+var isSvg = out.localName === 'svg';
+var isAnchor = out.localName === 'a';
+var attrs = src.attributes;
+for (var i = 0; i < attrs.length; i++) {
+var attr = attrs[i];
+var lname = attr.name.toLowerCase();
+var value = attr.value;
+if (value.length > CSS_LIMITS.value) continue;
+if (lname === 'id') {
+if (value) {
+state.svgCandidates.push({
+node: out, value: value, kind: 'id', order: state.order++
+});
+}
+continue;
+}
+if (lname === 'style' || lname === 'class') continue;
+if (lname === 'role') {
+var rv = sanitizeSvgKeyword(value, SVG_ROLES);
+if (rv !== null) out.setAttribute('role', rv);
+continue;
+}
+if (lname === 'aria-label') {
+var al = sanitizeAriaLabel(value);
+if (al !== null) out.setAttribute('aria-label', al);
+continue;
+}
+if (lname === 'aria-hidden') {
+var ah = sanitizeSvgKeyword(value, ['true','false']);
+if (ah !== null) out.setAttribute('aria-hidden', ah);
+continue;
+}
+if (lname === 'xmlns') {
+if (isSvg && value === SVG_NS) out.setAttribute('xmlns', SVG_NS);
+continue;
+}
+if (lname === 'xmlns:xlink') {
+if (isSvg && value === XLINK_NS) out.setAttribute('xmlns:xlink', XLINK_NS);
+continue;
+}
+if (lname === 'href' || lname === 'xlink:href') {
+var v = value.trim();
+var ok = isAnchor ? isSafeSvgAnchorUrl(v) : (v.charAt(0) === '#');
+if (!ok) continue;
+if (lname === 'xlink:href') {
+out.setAttributeNS(XLINK_NS, 'xlink:href', v);
+svgCtx.usedXlink = true;
+} else {
+out.setAttribute('href', v);
+}
+continue;
+}
+var canonical = SVG_ATTRS.get(lname);
+if (!canonical) continue;
+if (SVG_STYLE_PROP_SET.has(canonical) &&
+CSS_WIDE_KEYWORDS.has(value.trim().toLowerCase())) continue;
+var cleaned = sanitizeSvgAttr(canonical, value, out.localName);
+if (cleaned === null) continue;
+out.setAttribute(canonical, cleaned);
+if (SVG_STYLE_PROP_SET.has(canonical)) direct[canonical] = cleaned;
+}
+state.svgRecords.push({
+out: out, rules: rules, inline: inline, direct: direct
+});
+}
+function copyForeignObjectAttrs(src, out) {
+copyLangDir(src, out);
+var list = ['x', 'y', 'width', 'height', 'transform'];
+for (var i = 0; i < list.length; i++) {
+var v = attrLimited(src, list[i]);
+if (v === null) continue;
+var canonical = SVG_ATTRS.get(list[i]);
+if (!canonical) continue;
+var cleaned = sanitizeSvgAttr(canonical, v, 'foreignobject');
+if (cleaned !== null) out.setAttribute(canonical, cleaned);
+}
+}
+function processSvgChildren(srcParent, outParent, svgCtx, scopes, textAllowed) {
+var kids = srcParent.childNodes;
+for (var i = 0; i < kids.length; i++) {
+processSvgNode(kids[i], outParent, svgCtx, scopes, textAllowed);
+}
+}
+function processSvgNode(node, outParent, svgCtx, scopes, textAllowed) {
+if (node.nodeType === 3) {
+if (textAllowed) outParent.appendChild(document.createTextNode(node.nodeValue));
+return;
+}
+if (node.nodeType !== 1) return;
+var lname = node.tagName.toLowerCase();
+if (lname === 'style') return;
+if (SVG_DELETE.has(lname)) return;
+if (lname === 'foreignobject') {
+var fo = document.createElementNS(SVG_NS, 'foreignObject');
+copyForeignObjectAttrs(node, fo);
+outParent.appendChild(fo);
+processChildren(node, fo, { allowSource: false });
+return;
+}
+var canonical = SVG_TAG_MAP.get(lname);
+if (!canonical) {
+processSvgChildren(node, outParent, svgCtx, scopes, false);
+return;
+}
+var lower = canonical.toLowerCase();
+var childScopes = lower === 'svg' ? scopes.concat([node]) : scopes;
+var inline = parseInlineStyle(node.getAttribute('style'));
+var rules = collectSvgRulesFor(node, childScopes);
+if (isHiddenSvg(node, lower, rules, inline)) return;
+var out = document.createElementNS(SVG_NS, canonical);
+copySvgAttrs(node, out, svgCtx, rules, inline);
+outParent.appendChild(out);
+processSvgChildren(node, out, svgCtx, childScopes, SVG_TEXT_CONTAINERS.has(lower));
+}
+function applySvgCascade() {
+for (var i = 0; i < state.svgRecords.length; i++) {
+var rec = state.svgRecords[i];
+var vals = cascadeSvgValues(rec.rules, rec.inline, rec.direct, SVG_STYLE_PROPS);
+for (var j = 0; j < SVG_STYLE_PROPS.length; j++) {
+var p = SVG_STYLE_PROPS[j];
+if (vals[p] != null) rec.out.setAttribute(p, vals[p]);
+}
+}
+}
+function finalizeSvgRefs() {
+var nodes = output.getElementsByTagNameNS(SVG_NS, '*');
+var urlRe = /url\(\s*['"]?#([A-Za-z0-9_\-:.]+)['"]?\s*\)/gi;
+for (var i = 0; i < nodes.length; i++) {
+var el = nodes[i];
+for (var j = 0; j < SVG_REF_ATTRS.length; j++) {
+var nm = SVG_REF_ATTRS[j];
+var v = el.getAttribute(nm);
+if (!v) continue;
+if (nm === 'href' || nm === 'xlink:href') {
+var t = v.trim();
+if (t.charAt(0) === '#' && t.length > 1) state.svgRefs.add(t.slice(1));
+continue;
+}
+urlRe.lastIndex = 0;
+var m;
+while ((m = urlRe.exec(v)) !== null) state.svgRefs.add(m[1]);
+}
+}
+state.svgRefs.forEach(function (x) {
+var best = null;
+for (var k = 0; k < state.svgCandidates.length; k++) {
+var c = state.svgCandidates[k];
+if (c.value !== x) continue;
+if (!best || c.order < best.order) best = c;
+}
+if (best) best.node.setAttribute('id', x);
+});
+}
+function processMathRoot(el, outParent) {
+var out = document.createElementNS(MATH_NS, 'math');
+copyMathAttrs(el, out, 'math');
+outParent.appendChild(out);
+processMathChildren(el, out);
+}
+function copyMathAttrs(src, out, tag) {
+var idVal = attrLimited(src, 'id');
+if (idVal) {
+state.candidates.push({
+node: out, value: idVal, kind: 'id', order: state.order++
+});
+}
+copyLangDir(src, out);
+var list = MATH_ATTRS[tag] || [];
+for (var i = 0; i < list.length; i++) {
+var nm = list[i];
+var v = attrLimited(src, nm);
+if (v === null) continue;
+var cleaned = sanitizeMathAttr(nm, v, tag);
+if (cleaned !== null) out.setAttribute(nm, cleaned);
+}
+}
+function processMathChildren(srcParent, outParent) {
+var kids = srcParent.childNodes;
+for (var i = 0; i < kids.length; i++) {
+processMathNode(kids[i], outParent);
+}
+}
+function processMathNode(node, outParent) {
+if (node.nodeType === 3) {
+outParent.appendChild(document.createTextNode(node.nodeValue));
+return;
+}
+if (node.nodeType !== 1) return;
+var lname = node.tagName.toLowerCase();
+if (lname === 'annotation-xml') {
+var enc = (node.getAttribute('encoding') || '').trim();
+if (ANNOTATION_XML_CONTENT.indexOf(enc) !== -1) return;
+if (ANNOTATION_XML_ALLOWED.indexOf(enc) === -1) return;
+var ax = document.createElementNS(MATH_NS, 'annotation-xml');
+copyMathAttrs(node, ax, 'annotation-xml');
+ax.setAttribute('encoding', enc);
+outParent.appendChild(ax);
+processChildren(node, ax, { allowSource: false });
+return;
+}
+if (lname === 'annotation') {
+var an = document.createElementNS(MATH_NS, 'annotation');
+copyMathAttrs(node, an, 'annotation');
+outParent.appendChild(an);
+an.appendChild(document.createTextNode(node.textContent));
+return;
+}
+if (MATH_TAGS.has(lname)) {
+var out = document.createElementNS(MATH_NS, lname);
+copyMathAttrs(node, out, lname);
+outParent.appendChild(out);
+processMathChildren(node, out);
+return;
+}
+processMathChildren(node, outParent);
+}
+state.svgRules = collectSvgStyleBlocks();
+buildSvgRuleIndex();
+processChildren(root, output, { allowSource: false });
+applySvgCascade();
+finalizeSvgRefs();
+state.usedRefs.forEach(function (x) {
+var best = null;
+for (var i = 0; i < state.candidates.length; i++) {
+var c = state.candidates[i];
+if (c.value !== x) continue;
+if (!best || c.order < best.order) best = c;
+}
+if (!best) return;
+if (best.kind === 'id') best.node.setAttribute('id', x);
+else best.node.setAttribute('name', x);
+});
+var tables = output.querySelectorAll('table');
+for (var ti = 0; ti < tables.length; ti++) {
+var tbl = tables[ti];
+if (!tbl.parentNode) continue;
+var wrap = document.createElement('div');
+wrap.className = 'table-wrap';
+tbl.parentNode.insertBefore(wrap, tbl);
+wrap.appendChild(tbl);
+}
+var contentHtml = output.innerHTML;
+var hasText = normalizeText(output.textContent) !== '';
+var hasMedia = !!output.querySelector('img, svg, video, audio, table, hr, br, picture');
+if (!hasText && !hasMedia && !title) {
+throw new Error('Не удалось извлечь содержимое статьи');
+}
+var docTitle = title || 'document';
+var description = '';
+var firstP = output.querySelector('p');
+if (firstP) description = normalizeText(firstP.textContent);
+if (!description) description = title;
+if (description.length > 160) {
+description = description.slice(0, 160).replace(/\s+\S*$/, '') + '…';
+}
+var srcLang = sanitizeLangValue(srcDoc.documentElement.getAttribute('lang')) || 'ru';
+var srcDir = sanitizeSvgKeyword(srcDoc.documentElement.getAttribute('dir'), ['ltr','rtl','auto']);
+var langDirAttr = ' lang="' + escapeHtml(srcLang) + '"' +
+(srcDir !== null ? ' dir="' + srcDir + '"' : '');
+function metaContent(selector) {
+var el = srcDoc.querySelector(selector);
+if (!el) return '';
+return sanitizeHtmlText(el.getAttribute('content'), HTML_TEXT_MAX) || '';
+}
+function isoDateOrEmpty(v) {
+return /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?)?$/.test(v) ? v : '';
+}
+var datePublished = isoDateOrEmpty(
+metaContent('meta[property="article:published_time"]') ||
+metaContent('meta[itemprop="datePublished"]'));
+var dateModified = isoDateOrEmpty(
+metaContent('meta[property="article:modified_time"]') ||
+metaContent('meta[itemprop="dateModified"]'));
+var authorName = metaContent('meta[name="author"]');
+var schemaMeta = '';
+if (datePublished) {
+schemaMeta += '<meta itemprop="datePublished" content="' + escapeHtml(datePublished) + '">\n';
+}
+if (dateModified) {
+schemaMeta += '<meta itemprop="dateModified" content="' + escapeHtml(dateModified) + '">\n';
+}
+if (authorName) {
+schemaMeta += '<div itemprop="author" itemscope itemtype="https://schema.org/Person">' +
+'<meta itemprop="name" content="' + escapeHtml(authorName) + '"></div>\n';
+}
+var css = OUTPUT_CSS;
+if (justifyOn) {
+css += '\narticle{text-align:justify;}' +
+'\nh1,h2,h3,h4,h5,h6,pre{text-align:left;}';
+}
+var html = '<!DOCTYPE html>\n' +
+'<html' + langDirAttr + '>\n' +
+'<head>\n' +
+'<meta charset="utf-8">\n' +
+'<meta name="viewport" content="width=device-width, initial-scale=1">\n' +
+'<meta name="color-scheme" content="light dark">\n' +
+'<meta name="format-detection" content="telephone=no">\n' +
+'<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">\n' +
+'<meta name="theme-color" content="#14181d" media="(prefers-color-scheme: dark)">\n' +
+(description ? '<meta name="description" content="' + escapeHtml(description) + '">\n' : '') +
+'<meta property="og:type" content="article">\n' +
+'<meta property="og:title" content="' + escapeHtml(docTitle) + '">\n' +
+(description ? '<meta property="og:description" content="' + escapeHtml(description) + '">\n' : '') +
+'<link rel="icon" href="data:,">\n' +
+'<title>' + escapeHtml(docTitle) + '</title>\n' +
+'<style>\n' + css + '\n</style>\n' +
+'</head>\n' +
+'<body>\n' +
+'<main>\n' +
+'<article' + langDirAttr + ' itemscope itemtype="https://schema.org/Article">\n' +
+(title ? '<h1 itemprop="headline">' + escapeHtml(title) + '</h1>\n' : '') +
+schemaMeta +
+'<div itemprop="articleBody">\n' +
+contentHtml + '\n' +
+'</div>\n' +
+'</article>\n' +
+'</main>\n' +
+'</body>\n' +
+'</html>\n';
+return html;
+}
+/* ======================================================================
+*  СТИЛИ РЕЗУЛЬТАТА. 6.2.1: правки против выхода за правый край.
+*  Обрезание (hidden/clip) не применяется; overflow-x на html/body нет.
+* ==================================================================== */
+var OUTPUT_CSS = [
+':root{color-scheme:light dark;}',
+'html{font-size:48px;-webkit-hyphens:auto;hyphens:auto;}',
+'body{margin:0;padding:0 2px 0 4px;-webkit-hyphens:auto;hyphens:auto;' +
+'background:#ffffff;color:#111111;}',
+'@media (prefers-color-scheme:dark){body{background:#14181d;color:#e6ebf1;}}',
+'article{width:100%;max-width:100%;margin:0;box-sizing:border-box;' +
+'-webkit-hyphens:auto;hyphens:auto;overflow-wrap:break-word;word-wrap:break-word;}',
+'article *,article *::before,article *::after{box-sizing:border-box;}',
+'h1,h2,h3,h4,h5,h6{font-weight:700;line-height:1.2;margin:1em 0 .5em;' +
+'-webkit-hyphens:auto;hyphens:auto;}',
+'h1{font-size:1.5rem;}',
+'h2{font-size:1.25rem;}',
+'h3{font-size:1.1rem;}',
+'h4{font-size:1rem;}',
+'h5{font-size:.9rem;}',
+'h6{font-size:.85rem;}',
+'p,ul,ol,dl,blockquote,figure,pre,table,details{margin:0 0 1em;}',
+'ul,ol{padding-left:1.1em;}',
+'li{margin:.15em 0;}',
+'dl dt{font-weight:700;margin-top:.4em;}',
+'dl dd{margin-left:.4em;}',
+'pre,code,kbd,samp{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;' +
+'font-size:.8rem;}',
+'pre{white-space:pre-wrap;overflow-wrap:break-word;max-width:100%;' +
+'padding:.3em;background:rgba(0,0,0,.05);}',
+'@media (prefers-color-scheme:dark){pre{background:rgba(255,255,255,.08);}}',
+'pre,code,kbd,samp,var,svg,math{-webkit-hyphens:manual;hyphens:manual;}',
+'img,picture,svg,video,audio{max-width:100%;height:auto;}',
+'figure{margin:1em 0;}',
+'figcaption{font-size:.8rem;opacity:.85;}',
+'table{border-collapse:collapse;max-width:100%;}',
+'td,th{border:1px solid #bbb;padding:.15em .3em;vertical-align:top;' +
+'overflow-wrap:anywhere;}',
+'table:has(tr>:nth-child(4)) td,table:has(tr>:nth-child(4)) th{min-width:10ch;}',
+'th{text-align:left;}',
+'caption{text-align:left;font-weight:700;padding-bottom:.2em;}',
+'.table-wrap{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;}',
+'blockquote{border-left:.1em solid #bbb;margin:1em 0;padding-left:.6em;}',
+'a{color:#0b57d0;text-decoration:underline;text-underline-offset:.08em;}',
+'@media (prefers-color-scheme:dark){a{color:#8ab4f8;}}',
+'hr{border:0;border-top:1px solid #bbb;margin:1em 0;}',
+'details summary{cursor:pointer;}',
+'math{font-size:1rem;max-width:100%;}',
+'math:not([display="block"]){display:inline-block;vertical-align:middle;overflow-x:auto;}',
+'math:not([display="block"]):has(mfrac,msqrt,mroot,mtable,munder,mover,munderover,mmultiscripts)' +
+'{display:block;margin:.5em 0;}',
+'math[display="block"]{display:block;text-align:center;margin:1em 0;overflow-x:auto;}',
+':focus-visible{outline:3px solid #2f7cf6;outline-offset:2px;}',
+'@media (prefers-color-scheme:dark){:focus-visible{outline-color:#4a9eff;}}',
+'@media (forced-colors:active){' +
+'td,th{border-color:CanvasText;}' +
+'blockquote{border-left-color:CanvasText;}' +
+'hr{border-top-color:CanvasText;}' +
+'pre{background:Canvas;color:CanvasText;}' +
+'}',
+'@media print{' +
+'body{background:#fff;color:#000;}' +
+'a[href]::after{content:" (" attr(href) ")";font-size:.7em;word-break:break-all;}' +
+'a[href^="#"]::after{content:"";}' +
+'}'
+].join('\n');
+/* ======================================================================
+*  ИНТЕРФЕЙС
+* ==================================================================== */
+var dropzone   = document.getElementById('dropzone');
+var pickBtn    = document.getElementById('pickBtn');
+var fileInput  = document.getElementById('fileInput');
+var manualInput= document.getElementById('manualInput');
+var manualBtn  = document.getElementById('manualBtn');
+var resultsBox = document.getElementById('results');
+var optJustify = document.getElementById('optJustify');
+var optStrong  = document.getElementById('optStrong');
+strongOn = optStrong.checked;
+optJustify.addEventListener('change', function () {
+justifyOn = optJustify.checked;
+});
+optStrong.addEventListener('change', function () {
+strongOn = optStrong.checked;
+});
+function addResultCard(fileName, html) {
+var blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+var url = URL.createObjectURL(blob);
+var sizeKb = (blob.size / 1024).toFixed(1).replace('.', ',');
+var card = document.createElement('div');
+card.className = 'card';
+var name = document.createElement('div');
+name.className = 'name';
+name.textContent = fileName;
+var size = document.createElement('div');
+size.className = 'size';
+size.textContent = sizeKb + ' КБ';
+var link = document.createElement('a');
+link.className = 'btn';
+link.href = url;
+link.download = fileName;
+link.textContent = 'Скачать';
+card.appendChild(name);
+card.appendChild(size);
+card.appendChild(link);
+resultsBox.appendChild(card);
+}
+function addErrorCard(fileName, message) {
+var card = document.createElement('div');
+card.className = 'card error';
+var name = document.createElement('div');
+name.className = 'name';
+name.textContent = fileName;
+var size = document.createElement('div');
+size.className = 'size';
+size.textContent = message;
+card.appendChild(name);
+card.appendChild(size);
+resultsBox.appendChild(card);
+}
+function outputFileName(sourceName) {
+var base = String(sourceName || 'document.html').replace(/^.*[\\\/]/, '');
+base = base.replace(/\.(html?|xhtml|txt|text|md|markdown)$/i, '');
+if (!base) base = 'document';
+return base + '.ru.html';
+}
+function isTextSource(name) {
+return /\.(txt|text|md|markdown)$/i.test(String(name || ''));
+}
+/* 6.2.0: если входной файл текстовый — сначала строим промежуточный
+* HTML через textToHtml(), затем отдаём его в тот же convert(). */
+function processText(text, sourceName, outName) {
+if (!text || !text.trim()) {
+addErrorCard(outName || sourceName, 'Пустой ввод');
+return;
+}
+var htmlToProcess = text;
+if (isTextSource(sourceName)) {
+var preview = textToHtml(text, sourceName, { convertStrong: strongOn });
+if (!preview) {
+addErrorCard(outName || outputFileName(sourceName),
+'Не удалось извлечь текст из файла');
+return;
+}
+htmlToProcess = preview;
+}
+try {
+var html = convert(htmlToProcess);
+addResultCard(outName || outputFileName(sourceName), html);
+} catch (e) {
+addErrorCard(outName || sourceName, e && e.message ? e.message : 'Ошибка обработки');
+}
+}
+/* 6.2.0: чтение через ArrayBuffer с откатом кодировки.
+* Для .txt критично, для .html полезно. */
+function handleFiles(files) {
+if (!files || !files.length) return;
+for (var i = 0; i < files.length; i++) {
+(function (file) {
+var reader = new FileReader();
+reader.onerror = function () {
+addErrorCard(outputFileName(file.name), 'Не удалось прочитать файл');
+};
+reader.onload = function () {
+var text;
+try {
+text = new TextDecoder('utf-8', { fatal: true }).decode(reader.result);
+} catch (e) {
+try {
+text = new TextDecoder('windows-1251').decode(reader.result);
+} catch (e2) {
+addErrorCard(outputFileName(file.name), 'Не удалось определить кодировку');
+return;
+}
+}
+processText(text, file.name);
+};
+reader.readAsArrayBuffer(file);
+})(files[i]);
+}
+}
+pickBtn.addEventListener('click', function (ev) {
+ev.stopPropagation();
+fileInput.click();
+});
+dropzone.addEventListener('click', function (ev) {
+if (ev.target === pickBtn || ev.target === fileInput) return;
+fileInput.click();
+});
+fileInput.addEventListener('change', function () {
+handleFiles(fileInput.files);
+fileInput.value = '';
+});
+var dragDepth = 0;
+function setDragging(on) {
+document.body.classList.toggle('dragging', on);
+dropzone.classList.toggle('drag', on);
+}
+window.addEventListener('dragenter', function (ev) {
+ev.preventDefault();
+dragDepth++;
+setDragging(true);
+});
+window.addEventListener('dragover', function (ev) {
+ev.preventDefault();
+if (ev.dataTransfer) {
+try { ev.dataTransfer.dropEffect = 'copy'; } catch (e) {}
+}
+});
+window.addEventListener('dragleave', function (ev) {
+ev.preventDefault();
+dragDepth--;
+if (dragDepth <= 0) { dragDepth = 0; setDragging(false); }
+});
+window.addEventListener('drop', function (ev) {
+ev.preventDefault();
+dragDepth = 0;
+setDragging(false);
+if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+handleFiles(ev.dataTransfer.files);
+}
+});
+manualBtn.addEventListener('click', function () {
+processText(manualInput.value, 'manual.html', 'manual.ru.html');
+});
+})();
+</script>
+</body>
+</html>
