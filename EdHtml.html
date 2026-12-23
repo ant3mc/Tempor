@@ -136,36 +136,29 @@ HTML (заголовок, абзацы, подзаголовки, <code>**жир
 </main>
 <script>
 /* ======================================================================
-*  Версия 6.2.1
-*  6.2.1 (правки только в OUTPUT_CSS, конвейер не изменён):
-*  — article: max-width:none → 100% (100vw не используется: игнорирует
-*    поля body и полосу прокрутки);
-*  — pre: убрана локальная прокрутка, включён мягкий перенос
-*    (white-space:pre-wrap + overflow-wrap:break-word + max-width:100%);
-*    один break-word без pre-wrap не работает — точек переноса нет;
-*  — td/th: overflow-wrap:anywhere (уменьшает min-content, поэтому
-*    таблица с длинным токеном сжимается до 100%); раскладка не fixed;
-*  — таблицы от четырёх ячеек в строке: min-width:10ch на ячейку,
-*    прокручивается только .table-wrap, страница не расширяется;
-*  — math: max-width:100%; строчные — обычный inline-block с
-*    vertical-align:middle и локальной прокруткой; сложные по структуре
-*    (дробь, корень, mtable, знаки сверху/снизу) выносятся на свою строку;
-*    блочные получили overflow-x:auto.
-*  Обрезание (overflow:hidden/clip) не применяется нигде, overflow-x
-*  на html/body не добавляется. База 48px, шкала, поля, темы, печать,
-*  фокус-обводка, семантика и метаданные — без изменений.
-*  6.2.0:
-*  — поддержка входных файлов .txt/.md: чистая функция textToHtml
-*    (порт логики txt2web) строит промежуточный HTML-документ, который
-*    затем проходит через тот же конвейер convert(), что и .html;
-*    сам convert() не изменён;
-*  — чтение файлов через readAsArrayBuffer с fallback кодировки
-*    windows-1251 (важно для .txt, полезно и для .html);
-*  — настройка отображения «**текст** → <strong>текст</strong>»
-*    для текстовых источников;
-*  — расширены accept и распознавание расширений в outputFileName.
-*  База 6.1.0: сканер баланса скобок для var с fallback, усиленные
-*  санитайзеры SVG, грамматика чисел, точные enum-списки.
+*  Версия 6.2.4
+*  6.2.4:
+*  — MathML: у простых строчных формул (math:not([display="block"]) без
+*    :has(...)) display:inline-block заменён на display:math. Причина:
+*    в Chrome display:inline-block на <math> отключает MathML-раскладку
+*    для детей, и токены (mi, mo, mn, msup) выстраиваются вертикально
+*    (E=mc² → E/= /m/c² друг под другом). display:math (CSS Display 3:
+*    inline-level бокс с MathML-раскладкой внутри) возвращает корректную
+*    горизонтальную раскладку. У блочных формул (math[display="block"])
+*    и у «сложных» строчных (:has(mfrac,…) → display:block) всё без
+*    изменений: там MathML-раскладка работает.
+*  6.2.3: overflow убран у простых строчных (это не помогло — причина
+*    была в display), overflow-x/y оставлены у block и :has(...).
+*  6.2.2: overflow-y:clip для block-формул (против фантомного верт.
+*    скролла); mfenced open/close/separators; annotation encoding.
+*  6.2.1: правки только в OUTPUT_CSS: article max-width:100%; pre
+*    pre-wrap + break-word; td/th overflow-wrap:anywhere; таблицы от 4
+*    ячеек в строке — min-width:10ch; math max-width:100%, строчные
+*    inline, сложные — block, блочные — block.
+*  6.2.0: поддержка .txt/.md (textToHtml → convert); readAsArrayBuffer
+*    с fallback windows-1251; настройка strong для текстовых источников.
+*  6.1.0: сканер баланса скобок для var с fallback, усиленные санитайзеры
+*    SVG, грамматика чисел, точные enum-списки.
 * ==================================================================== */
 (function () {
 'use strict';
@@ -355,7 +348,9 @@ menclose: ['notation'],
 mover: ['accent'],
 munder: ['accentunder'],
 munderover: ['accent','accentunder'],
-ms: ['lquote','rquote']
+ms: ['lquote','rquote'],
+mfenced: ['open','close','separators'],
+annotation: ['encoding']
 };
 var MATH_VARIANTS = ['normal','bold','italic','bold-italic','double-struck',
 'bold-fraktur','script','bold-script','fraktur','sans-serif','bold-sans-serif',
@@ -1178,6 +1173,12 @@ var v = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
 if (Array.from(v).length > 2) return null;
 return v;
 }
+function sanitizeMathSeparators(raw) {
+if (typeof raw !== 'string') return null;
+var v = raw.replace(/[\u0000-\u001F\u007F-\u009F]/g, '');
+if (Array.from(v).length > 16) return null;
+return v;
+}
 function sanitizeMathAttr(name, value, tag) {
 switch (name) {
 case 'mathcolor':
@@ -1229,7 +1230,13 @@ case 'notation':
 return sanitizeMathTokenList(value, MENCLOSE_NOTATIONS, 20);
 case 'lquote':
 case 'rquote':
+case 'open':
+case 'close':
 return sanitizeMathQuote(value);
+case 'separators':
+return sanitizeMathSeparators(value);
+case 'encoding':
+return sanitizeMime(value);
 case 'columnalign':
 return sanitizeMathTokenList(value, MATH_COLUMN_ALIGN, 200);
 case 'rowalign':
@@ -2238,8 +2245,16 @@ contentHtml + '\n' +
 return html;
 }
 /* ======================================================================
-*  СТИЛИ РЕЗУЛЬТАТА. 6.2.1: правки против выхода за правый край.
-*  Обрезание (hidden/clip) не применяется; overflow-x на html/body нет.
+*  СТИЛИ РЕЗУЛЬТАТА. 6.2.4:
+*  — math: у простых строчных формул display:inline-block → display:math.
+*    Причина: в Chrome display:inline-block на <math> отключает MathML-
+*    раскладку для детей — токены (mi, mo, mn, msup) выстраиваются
+*    вертикально (E=mc² → E/= /m/c²). display:math (CSS Display 3:
+*    inline-level бокс с MathML-раскладкой внутри) возвращает корректную
+*    горизонтальную раскладку.
+*  — math[display="block"] и «сложные» строчные (:has(mfrac,…) →
+*    display:block) без изменений: там MathML-раскладка работает.
+*  Остальные правила 6.2.1–6.2.3 без изменений.
 * ==================================================================== */
 var OUTPUT_CSS = [
 ':root{color-scheme:light dark;}',
@@ -2285,10 +2300,11 @@ var OUTPUT_CSS = [
 'hr{border:0;border-top:1px solid #bbb;margin:1em 0;}',
 'details summary{cursor:pointer;}',
 'math{font-size:1rem;max-width:100%;}',
-'math:not([display="block"]){display:inline-block;vertical-align:middle;overflow-x:auto;}',
+'math:not([display="block"]){display:math;vertical-align:middle;}',
 'math:not([display="block"]):has(mfrac,msqrt,mroot,mtable,munder,mover,munderover,mmultiscripts)' +
-'{display:block;margin:.5em 0;}',
-'math[display="block"]{display:block;text-align:center;margin:1em 0;overflow-x:auto;}',
+'{display:block;margin:.5em 0;overflow-x:auto;overflow-y:clip;}',
+'math[display="block"]{display:block;text-align:center;margin:1em 0;' +
+'overflow-x:auto;overflow-y:clip;}',
 ':focus-visible{outline:3px solid #2f7cf6;outline-offset:2px;}',
 '@media (prefers-color-scheme:dark){:focus-visible{outline-color:#4a9eff;}}',
 '@media (forced-colors:active){' +
