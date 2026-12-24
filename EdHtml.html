@@ -17,6 +17,9 @@ body { background: #14181d; color: #e6ebf1; }
 .panel, .card { background: #1c2229 !important; border-color: #2b343d !important; }
 .dropzone { border-color: #3a4652 !important; background: #1a2027 !important; }
 textarea { background: #12171c !important; color: #e6ebf1 !important; border-color: #2b343d !important; }
+.setting-row select, .setting-row input[type="number"] {
+background: #12171c !important; color: #e6ebf1 !important; border-color: #2b343d !important;
+}
 .help { color: #9aa7b4 !important; }
 }
 .app { max-width: 880px; margin: 0 auto; }
@@ -57,6 +60,11 @@ display: flex; align-items: center; gap: 10px;
 padding: 6px 0; cursor: pointer; font-size: 15px;
 }
 .setting-row input { margin: 0; accent-color: #2f7cf6; }
+.setting-row select, .setting-row input[type="number"] {
+font: inherit; padding: 3px 6px; border: 1px solid #cfd8e3;
+border-radius: 6px; background: #fff; color: #16202b;
+}
+.setting-row input[type="number"] { width: 8em; }
 .setting-row code { font-size: 13px; background: rgba(127,127,127,.15); padding: 1px 4px; border-radius: 3px; }
 .results { display: flex; flex-direction: column; gap: 10px; }
 .card {
@@ -87,8 +95,16 @@ multiple hidden>
 <details>
 <summary>Настройки отображения</summary>
 <label class="setting-row">
-<input type="checkbox" id="optJustify">
-<span>Выравнивание по ширине</span>
+<span>Выравнивание:</span>
+<select id="optAlign">
+<option value="left">по левому краю</option>
+<option value="justify">по ширине</option>
+<option value="center">по центру</option>
+</select>
+</label>
+<label class="setting-row">
+<span>Межстрочный интервал:</span>
+<input type="number" id="optLineHeight" min="1.0" max="1.8" step="0.1" placeholder="по умолчанию" inputmode="decimal">
 </label>
 <label class="setting-row">
 <input type="checkbox" id="optStrong" checked>
@@ -136,7 +152,19 @@ HTML (заголовок, абзацы, подзаголовки, <code>**жир
 </main>
 <script>
 /* ======================================================================
-*  Версия 6.2.4
+*  Версия 6.3.1
+*  6.3.1:
+*  — у td/th удалён min-width:8ch. Принудительного расширения коротких
+*    ячеек до 8ch больше нет. Переносы внутри ячеек по-прежнему работают
+*    благодаря overflow-wrap:anywhere. Причина: min-width — нижняя
+*    граница, и ячейка из 4 символов всё равно становилась 8ch; для
+*    «порога 8ch только для переносов» в чистом CSS условия по
+*    фактической ширине нет, поэтому корректное решение — просто убрать
+*    min-width.
+*  6.3.0:
+*  — настройка выравнивания: select (по левому краю / по ширине / по центру).
+*  — настройка межстрочного интервала: число 1.0–1.8 с шагом 0.1,
+*    пусто по умолчанию (CSS не добавляется).
 *  6.2.4:
 *  — MathML: у простых строчных формул (math:not([display="block"]) без
 *    :has(...)) display:inline-block заменён на display:math. Причина:
@@ -162,8 +190,9 @@ HTML (заголовок, абзацы, подзаголовки, <code>**жир
 * ==================================================================== */
 (function () {
 'use strict';
-var justifyOn = false;
+var alignMode = 'left';
 var strongOn = true;
+var lineHeight = '';
 /* ======================================================================
 *  КОНСТАНТЫ И БЕЛЫЕ СПИСКИ
 * ==================================================================== */
@@ -2209,9 +2238,15 @@ schemaMeta += '<div itemprop="author" itemscope itemtype="https://schema.org/Per
 '<meta itemprop="name" content="' + escapeHtml(authorName) + '"></div>\n';
 }
 var css = OUTPUT_CSS;
-if (justifyOn) {
+if (alignMode === 'justify') {
 css += '\narticle{text-align:justify;}' +
 '\nh1,h2,h3,h4,h5,h6,pre{text-align:left;}';
+} else if (alignMode === 'center') {
+css += '\narticle{text-align:center;}' +
+'\nh1,h2,h3,h4,h5,h6,pre,td,th{text-align:left;}';
+}
+if (lineHeight) {
+css += '\nbody{line-height:' + lineHeight + ';}';
 }
 var html = '<!DOCTYPE html>\n' +
 '<html' + langDirAttr + '>\n' +
@@ -2245,16 +2280,19 @@ contentHtml + '\n' +
 return html;
 }
 /* ======================================================================
-*  СТИЛИ РЕЗУЛЬТАТА. 6.2.4:
-*  — math: у простых строчных формул display:inline-block → display:math.
-*    Причина: в Chrome display:inline-block на <math> отключает MathML-
-*    раскладку для детей — токены (mi, mo, mn, msup) выстраиваются
-*    вертикально (E=mc² → E/= /m/c²). display:math (CSS Display 3:
-*    inline-level бокс с MathML-раскладкой внутри) возвращает корректную
-*    горизонтальную раскладку.
-*  — math[display="block"] и «сложные» строчные (:has(mfrac,…) →
-*    display:block) без изменений: там MathML-раскладка работает.
-*  Остальные правила 6.2.1–6.2.3 без изменений.
+*  СТИЛИ РЕЗУЛЬТАТА. 6.3.1:
+*  — у td/th удалён min-width:8ch. Принудительного расширения коротких
+*    ячеек до 8ch больше нет. Переносы внутри ячеек по-прежнему работают
+*    благодаря overflow-wrap:anywhere. Причина: min-width — нижняя
+*    граница, и ячейка из 4 символов всё равно становилась 8ch; для
+*    «порога 8ch только для переносов» в чистом CSS условия по
+*    фактической ширине нет, поэтому корректное решение — просто убрать
+*    min-width.
+*  6.3.0:
+*  — настройка выравнивания: select (по левому краю / по ширине / по центру).
+*  — настройка межстрочного интервала: число 1.0–1.8 с шагом 0.1,
+*    пусто по умолчанию (CSS не добавляется).
+*  Остальные правила 6.2.1–6.2.4 без изменений.
 * ==================================================================== */
 var OUTPUT_CSS = [
 ':root{color-scheme:light dark;}',
@@ -2290,7 +2328,6 @@ var OUTPUT_CSS = [
 'table{border-collapse:collapse;max-width:100%;}',
 'td,th{border:1px solid #bbb;padding:.15em .3em;vertical-align:top;' +
 'overflow-wrap:anywhere;}',
-'table:has(tr>:nth-child(4)) td,table:has(tr>:nth-child(4)) th{min-width:10ch;}',
 'th{text-align:left;}',
 'caption{text-align:left;font-weight:700;padding-bottom:.2em;}',
 '.table-wrap{overflow-x:auto;max-width:100%;-webkit-overflow-scrolling:touch;}',
@@ -2328,11 +2365,19 @@ var fileInput  = document.getElementById('fileInput');
 var manualInput= document.getElementById('manualInput');
 var manualBtn  = document.getElementById('manualBtn');
 var resultsBox = document.getElementById('results');
-var optJustify = document.getElementById('optJustify');
+var optAlign   = document.getElementById('optAlign');
+var optLineHeight = document.getElementById('optLineHeight');
 var optStrong  = document.getElementById('optStrong');
 strongOn = optStrong.checked;
-optJustify.addEventListener('change', function () {
-justifyOn = optJustify.checked;
+optAlign.addEventListener('change', function () {
+alignMode = optAlign.value;
+});
+optLineHeight.addEventListener('input', function () {
+var v = optLineHeight.value.trim();
+if (!v) { lineHeight = ''; return; }
+var n = parseFloat(v);
+if (isFinite(n) && n >= 1.0 && n <= 1.8) lineHeight = String(n);
+else lineHeight = '';
 });
 optStrong.addEventListener('change', function () {
 strongOn = optStrong.checked;
